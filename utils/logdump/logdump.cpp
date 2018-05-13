@@ -7,10 +7,11 @@
 
 #include <mx/fileUtils.hpp>
 
-#include "../../XWCTk/logger/logManager.hpp"
-#include "../../XWCTk/logger/logTypes.hpp"
-#include "../../XWCTk/logger/logFileRaw.hpp"
-#include "../../XWCTk/logger/logStdFormat.hpp"
+#include "../../XWCTk/libMagAOX.hpp"
+// #include "../../XWCTk/logger/logManager.hpp"
+// #include "../../XWCTk/logger/logTypes.hpp"
+// #include "../../XWCTk/logger/logFileRaw.hpp"
+// #include "../../XWCTk/logger/logStdFormat.hpp"
 
 // argv[1] (required) = prefix of logs
 // argv[2] (optional) = number of logs.  1 just shows latest, 2 last two, etc.
@@ -34,7 +35,7 @@ int main(int argc, char **argv)
    
    prefix = argv[1];
    
-   std::vector<std::string> logs = mx::getFileNames( dir, prefix, "", ".rawlog");
+   std::vector<std::string> logs = mx::getFileNames( dir, prefix, "", ".binlog");
    
    if(logs.size() == 0)
    {
