@@ -58,6 +58,8 @@ void logStdFormat(bufferPtrT & buffer /**< [in] the binary log buffer */ )
          return _stdFormat<user_log>(buffer);
       case state_change::eventCode:
          return _stdFormat<state_change>(buffer);
+         
+      /* Software */
       case software_debug::eventCode:
          return _stdFormat<software_debug>(buffer);
       case software_debug2::eventCode:
@@ -72,10 +74,32 @@ void logStdFormat(bufferPtrT & buffer /**< [in] the binary log buffer */ )
          return _stdFormat<software_critical>(buffer);
       case software_fatal::eventCode:
          return _stdFormat<software_fatal>(buffer);
+         
+      /* Software Trace */
+      case software_trace_debug::eventCode:
+         return _stdFormat<software_trace_debug>(buffer);
+      case software_trace_debug2::eventCode:
+         return _stdFormat<software_trace_debug2>(buffer);
+      case software_trace_info::eventCode:
+         return _stdFormat<software_trace_info>(buffer);
+      case software_trace_warning::eventCode:
+         return _stdFormat<software_trace_warning>(buffer);
+      case software_trace_error::eventCode:
+         return _stdFormat<software_trace_error>(buffer);
+      case software_trace_critical::eventCode:
+         return _stdFormat<software_trace_critical>(buffer);
+      case software_trace_fatal::eventCode:
+         return _stdFormat<software_trace_fatal>(buffer);
+         
+      /* INDI */
       case indidriver_start::eventCode:
          return _stdFormat<indidriver_start>(buffer);
       case indidriver_stop::eventCode:
          return _stdFormat<indidriver_stop>(buffer);
+         
+      /* Control Loop Status */
+         
+      /* Power State */   
       case tripplitepdu_outlet_off::eventCode:
             return _stdFormat<tripplitepdu_outlet_off>(buffer);
       case tripplitepdu_outlet_on::eventCode:
