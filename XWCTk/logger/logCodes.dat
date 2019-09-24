@@ -21,4 +21,6 @@ fxngen_params            12100    fxngen_params
 saving_stats             12502    saving_stats
 
 
+telem_stage              20050    telem_stage
+
 telem_temprack           20250    telem_temprack
