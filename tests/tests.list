@@ -1,8 +1,9 @@
 
-../XWCTk/app/dev/tests/outletController_tests 
-../XWCTk/sys/tests/thSetuid_tests 
+../XWCTk/app/dev/tests/outletController_test
+../XWCTk/sys/tests/thSetuid_test
 ../XWCTk/tty/tests/ttyIOUtils_test 
 ../apps/ocam2KCtrl/tests/ocamUtils_test 
+../apps/rhusbMon/tests/rhusbMonParsers_test
 ../apps/siglentSDG/tests/siglentSDG_test
 ../apps/sshDigger/tests/sshDigger_test
 ../apps/streamWriter/tests/streamWriter_test 
