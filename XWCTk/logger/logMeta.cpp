@@ -96,6 +96,12 @@ int logMeta::setLog( const logMetaSpec & lms )
          case valTypes::Double:
             m_spec.format = "%g";
             break;
+         case valTypes::Vector_Bool:
+            m_spec.format = "%d";
+            break;
+         case valTypes::Vector_Float:
+            m_spec.format = "%g";
+            break;
          default:
             std::cerr << "Unrecognised value type for " + m_spec.device + " " + m_spec.keyword + ".  Using format %d/\n";
             m_spec.format = "%d";
@@ -243,6 +249,48 @@ std::string logMeta::valueNumber( logMap & lm,
             if( getLogStateVal(val,lm, m_spec.device,m_spec.eventCode,stime,atime,(double(*)(void*))m_detail.accessor, &m_hint) != 0) return m_invalidValue;
             snprintf(str, sizeof(str), m_spec.format.c_str(), val);
             return std::string(str);
+         }
+         case valTypes::Vector_Bool:
+         {
+            std::vector<bool> val;
+            if( getLogStateVal(val,lm, m_spec.device,m_spec.eventCode,stime,atime,(std::vector<bool>(*)(void*))m_detail.accessor, &m_hint) != 0) return m_invalidValue;
+
+            if(val.size() == 0) return "";
+
+            std::string res;
+
+            for(size_t n = 0; n < val.size()-1; ++n)
+            {
+               snprintf(str, sizeof(str), m_spec.format.c_str(), (int) val[n]);
+               res += str;
+               res += ',';
+            }
+
+            snprintf(str, sizeof(str), m_spec.format.c_str(), (int) val.back());
+            res += str;
+            
+            return res;
+         }
+         case valTypes::Vector_Float:
+         {
+            std::vector<float> val;
+            if( getLogStateVal(val,lm, m_spec.device,m_spec.eventCode,stime,atime,(std::vector<float>(*)(void*))m_detail.accessor, &m_hint) != 0) return m_invalidValue;
+
+            if(val.size() == 0) return "";
+
+            std::string res;
+
+            for(size_t n = 0; n < val.size()-1; ++n)
+            {
+               snprintf(str, sizeof(str), m_spec.format.c_str(), val[n]);
+               res += str;
+               res += ',';
+            }
+
+            snprintf(str, sizeof(str), m_spec.format.c_str(), val.back());
+            res += str;
+            
+            return res;
          }
          default:
             return m_invalidValue;
