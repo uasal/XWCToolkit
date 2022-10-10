@@ -22,7 +22,6 @@ outlet_channel_state     12002    outlet_channel_state
 
 #this is a telemetry entry:
 
-saving_stats             12502    saving_stats
 
 
 telem_stage              20050    telem_stage

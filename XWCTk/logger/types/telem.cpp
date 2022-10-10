@@ -13,7 +13,7 @@ namespace MagAOX
 namespace logger
 {
 
-   
+
 
 
 timespec telem_fgtimings::lastRecord = {0,0};
