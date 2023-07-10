@@ -27,6 +27,8 @@ logMetaDetail logMemberAccessor( flatlogs::eventCodeT ec,
          return telem_stdcam::getAccessor(memberName);
       case telem_stage::eventCode:
          return telem_stage::getAccessor(memberName);
+      case telem_observer::eventCode:
+         return telem_observer::getAccessor(memberName);
       default:
          std::cerr << "Missing logMemberAccessor case entry for " << ec << ":" << memberName << "\n";
          return logMetaDetail();
