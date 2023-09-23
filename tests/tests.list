@@ -1,4 +1,4 @@
-
+../XWCTk/app/tests/MagAOXApp_test
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/sys/tests/thSetuid_test
 ../XWCTk/tty/tests/ttyIOUtils_test 
