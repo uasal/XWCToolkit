@@ -30,6 +30,7 @@ outlet_channel_state     12002    outlet_channel_state
 
 
 telem_stage              20050    telem_stage
+telem_pokeloop           20068    telem_pokeloop
 telem_observer           20070    telem_observer
 
 

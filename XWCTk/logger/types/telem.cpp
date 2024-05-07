@@ -15,6 +15,7 @@ namespace logger
 
 timespec telem_fgtimings::lastRecord = {0,0};
 timespec telem_observer::lastRecord = {0,0};
+timespec telem_pokeloop::lastRecord = {0,0};
 timespec telem_stage::lastRecord = {0,0};
 timespec telem_stdcam::lastRecord = {0,0};
 
