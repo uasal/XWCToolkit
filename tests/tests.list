@@ -1,5 +1,6 @@
 ../XWCTk/app/tests/indiUtils_test
 ../XWCTk/app/tests/MagAOXApp_test
+../XWCTk/app/tests/stateCodes_test
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/sys/tests/thSetuid_test
 ../XWCTk/tty/tests/ttyIOUtils_test 
@@ -15,6 +16,7 @@
 ../apps/stateRuleEngine/tests/indiCompRuleConfig_test
 ../apps/stateRuleEngine/tests/indiCompRules_test
 ../apps/streamWriter/tests/streamWriter_test
+../apps/sysMonitor/tests/sysMonitor_test
 ../apps/tcsInterface/tests/tcsInterface_test 
 ../apps/userGainCtrl/tests/userGainCtrl_test
 ../utils/xindiserver/tests/xindiserver_test
