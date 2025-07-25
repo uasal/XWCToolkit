@@ -1,6 +1,11 @@
 
 #include <fstream>
 
+#include <thread>
+#include <mutex>
+#include <set>
+
+
 #include "../../lib/INDI/libcommon/IndiClient.hpp"
 #include "cursesTableGrid.hpp"
 
