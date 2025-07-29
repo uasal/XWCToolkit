@@ -2,6 +2,9 @@
 ../XWCTk/app/tests/MagAOXApp_test
 ../XWCTk/app/tests/stateCodes_test
 ../XWCTk/app/dev/tests/outletController_test
+../XWCTk/sys/tests/fileTimes_test
+../XWCTk/sys/tests/fileTimes_errors_test
+../XWCTk/sys/tests/fileTimes_relPath_errors_test
 ../XWCTk/sys/tests/thSetuid_test
 ../XWCTk/tty/tests/ttyIOUtils_test
 ../apps/adcTracker/tests/adcTracker_test
