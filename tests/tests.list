@@ -4,6 +4,7 @@
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/logger/tests/logFileRaw_test
 ../XWCTk/logger/tests/logFileRaw_fileTime_error_test
+../XWCTk/logger/tests/logFileName_test
 ../XWCTk/sys/tests/fileTimes_test
 ../XWCTk/sys/tests/fileTimes_errors_test
 ../XWCTk/sys/tests/fileTimes_relPath_errors_test
