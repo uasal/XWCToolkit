@@ -55,7 +55,7 @@
 ../apps/xt1121Ctrl/tests/xt1121Ctrl_test
 ../apps/xt1121Ctrl/tests/xtChannels_test
 ../apps/xt1121DCDU/tests/xt1121DCDU_test
-../apps/zaberCtrl/tests/zaberCtrl_test 
+../apps/zaberCtrl/tests/zaberCtrl_test
 ../apps/zaberLowLevel/tests/zaberLowLevel_test
 ../apps/zaberLowLevel/tests/zaberStage_test
 ../apps/zaberLowLevel/tests/zaberUtils_test
@@ -68,8 +68,8 @@
 ../XWCTk/app/tests/MagAOXApp_test
 ../XWCTk/app/tests/semUtils_test
 ../XWCTk/app/tests/stateCodes_test
-../XWCTk/app/tests/dev/tests/outletController_test
-../XWCTk/app/tests/dev/tests/dev_test
+../XWCTk/app/dev/tests/dev_test
+../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/common/tests/common_test
 ../XWCTk/ImageStreamIO/tests/ImageStreamIO_test
 ../XWCTk/modbus/tests/modbus_test
