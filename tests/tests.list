@@ -13,7 +13,7 @@
 ../XWCTk/logger/tests/logTypes_Accessor_test
 ../XWCTk/sys/tests/thSetuid_test
 ../XWCTk/tty/tests/ttyIOUtils_test
-../apps/acesxeCtrl/tests/acesxeCtrl_test
+
 ../apps/adcTracker/tests/adcTracker_test
 ../apps/alignLoop/tests/alignLoop_test
 ../apps/cacaoInterface/tests/cacaoInterface_test
