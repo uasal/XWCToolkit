@@ -83,8 +83,8 @@
 ../XWCTk/app/tests/MagAOXApp_test
 ../XWCTk/app/tests/semUtils_test
 ../XWCTk/app/tests/stateCodes_test
-../XWCTk/app/tests/dev/tests/outletController_test
-../XWCTk/app/tests/dev/tests/dev_test
+../XWCTk/app/dev/tests/dev_test
+../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/common/tests/common_test
 ../XWCTk/ImageStreamIO/tests/ImageStreamIO_test
 ../XWCTk/modbus/tests/modbus_test
