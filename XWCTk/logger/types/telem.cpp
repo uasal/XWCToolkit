@@ -3,7 +3,7 @@
   * \author Jared R. Males (jaredmales@gmail.com)
   *
   * \ingroup logger_types_files
-  * 
+  *
   */
 #include <flatlogs/flatlogs.hpp>
 #include "../generated/logTypes.hpp"
