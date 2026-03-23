@@ -21,4 +21,3 @@ timespec telem_stdcam::lastRecord = {0,0};
 
 } //namespace logger
 } //namespace MagAOX
-
