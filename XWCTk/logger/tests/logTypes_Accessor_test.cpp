@@ -39,130 +39,56 @@ namespace logTypeAccessorTest
 TEST_CASE( "Call to accessor with invalid member", "[libMagAOX::logger::logTypes_Accessor]" )
 {
 
-    SECTION("config_log")
+    SECTION( "config_log" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::config_log::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::config_log::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
-    SECTION("git_state")
+    SECTION( "git_state" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::git_state::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::git_state::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
-    SECTION("indidriver_start")
+    SECTION( "indidriver_start" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::indidriver_start::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::indidriver_start::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
-    SECTION("indidriver_stop")
+    SECTION( "indidriver_stop" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::indidriver_stop::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::indidriver_stop::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
-    }
-
-
-
-
-
-
-    SECTION("outlet_channel_state")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::outlet_channel_state::getAccessor("");
-
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
-    }
-
-    SECTION("outlet_state")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::outlet_state::getAccessor("");
-
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
-    }
-
-
-
-
-
-    SECTION("software_log")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::software_log::getAccessor("");
-
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
-    }
-
-    SECTION("state_change")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::state_change::getAccessor("");
-
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
-    }
-
-    SECTION("string_log")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::string_log::getAccessor("");
-
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
 
@@ -170,83 +96,73 @@ TEST_CASE( "Call to accessor with invalid member", "[libMagAOX::logger::logTypes
 
 
 
-
-
-
-
-    SECTION("telem_fgtimings")
+    SECTION( "outlet_channel_state" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_fgtimings::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::outlet_channel_state::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
-
-
-    SECTION("telem_observer")
+    SECTION( "outlet_state" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_observer::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::outlet_state::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
-    }
-
-
-
-
-    SECTION("telem_pokeloop")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_pokeloop::getAccessor("");
-
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
 
 
 
 
-
-    SECTION("telem_stage")
+    SECTION( "software_log" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_stage::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::software_log::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
-    SECTION("telem_stdcam")
+    SECTION( "state_change" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_stdcam::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::state_change::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
+    }
+
+    SECTION( "string_log" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::string_log::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
 
@@ -258,31 +174,116 @@ TEST_CASE( "Call to accessor with invalid member", "[libMagAOX::logger::logTypes
 
 
 
-    SECTION("text_log")
+    SECTION( "telem_fgtimings" )
     {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::text_log::getAccessor("");
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_fgtimings::getAccessor( "" );
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
 
 
-    SECTION("user_log")
-    {
-        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::user_log::getAccessor("");
 
-        REQUIRE(lmd.keyword == "");
-        REQUIRE(lmd.comment == "");
-        REQUIRE(lmd.format == "");
-        REQUIRE(lmd.valType == -1);
-        REQUIRE(lmd.metaType == -1);
-        REQUIRE(lmd.accessor == nullptr);
-        REQUIRE(lmd.hierarch == true);
+    SECTION( "telem_observer" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_observer::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
+    }
+
+
+
+
+    SECTION( "telem_pokeloop" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_pokeloop::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
+    }
+
+
+
+
+
+
+
+    SECTION( "telem_stage" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_stage::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
+    }
+
+    SECTION( "telem_stdcam" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_stdcam::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
+    }
+
+
+
+
+
+
+
+
+
+
+    SECTION( "text_log" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::text_log::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
+    }
+
+
+    SECTION( "user_log" )
+    {
+        MagAOX::logger::logMetaDetail lmd = MagAOX::logger::user_log::getAccessor( "" );
+
+        REQUIRE( lmd.keyword == "" );
+        REQUIRE( lmd.comment == "" );
+        REQUIRE( lmd.format == "" );
+        REQUIRE( lmd.valType == -1 );
+        REQUIRE( lmd.metaType == -1 );
+        REQUIRE( lmd.accessor == nullptr );
+        REQUIRE( lmd.hierarch == true );
     }
     /*
     SECTION("")
