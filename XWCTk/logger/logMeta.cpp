@@ -47,47 +47,78 @@ bool verifyLogEntry( flatlogs::eventCodeT ev, char *log )
 {
     if( log == nullptr )
     {
+        DEBUG_CRUMB( "verifyLogEntry null ev=" + std::to_string( ev ) + " " );
         return false;
     }
 
     flatlogs::bufferPtrT logBuff( log, []( char * ) {} );
     flatlogs::msgLenT    len = flatlogs::logHeader::msgLen( log );
+    bool                 verified{ false };
 
     switch( ev )
     {
     case eventCodes::GIT_STATE:
-        return git_state::verify( logBuff, len );
+        verified = git_state::verify( logBuff, len );
+        break;
     case eventCodes::TEXT_LOG:
-        return text_log::verify( logBuff, len );
+        verified = text_log::verify( logBuff, len );
+        break;
     case eventCodes::USER_LOG:
-        return user_log::verify( logBuff, len );
+        verified = user_log::verify( logBuff, len );
+        break;
     case eventCodes::STATE_CHANGE:
-        return state_change::verify( logBuff, len );
+        verified = state_change::verify( logBuff, len );
+        break;
     case eventCodes::SOFTWARE_LOG:
-        return software_log::verify( logBuff, len );
+        verified = software_log::verify( logBuff, len );
+        break;
     case eventCodes::CONFIG_LOG:
-        return config_log::verify( logBuff, len );
+        verified = config_log::verify( logBuff, len );
+        break;
     case eventCodes::INDIDRIVER_START:
-        return indidriver_start::verify( logBuff, len );
+        verified = indidriver_start::verify( logBuff, len );
+        break;
     case eventCodes::INDIDRIVER_STOP:
-        return indidriver_stop::verify( logBuff, len );
+        verified = indidriver_stop::verify( logBuff, len );
+        break;
     case eventCodes::OUTLET_STATE:
-        return outlet_state::verify( logBuff, len );
+        verified = outlet_state::verify( logBuff, len );
+        break;
     case eventCodes::OUTLET_CHANNEL_STATE:
-        return outlet_channel_state::verify( logBuff, len );
+        verified = outlet_channel_state::verify( logBuff, len );
+        break;
     case eventCodes::TELEM_STAGE:
-        return telem_stage::verify( logBuff, len );
+        verified = telem_stage::verify( logBuff, len );
+        break;
     case eventCodes::TELEM_POKELOOP:
-        return telem_pokeloop::verify( logBuff, len );
+        verified = telem_pokeloop::verify( logBuff, len );
+        break;
     case eventCodes::TELEM_OBSERVER:
-        return telem_observer::verify( logBuff, len );
+        verified = telem_observer::verify( logBuff, len );
+        break;
     case eventCodes::TELEM_STDCAM:
-        return telem_stdcam::verify( logBuff, len );
+        verified = telem_stdcam::verify( logBuff, len );
+        break;
     case eventCodes::TELEM_FGTIMINGS:
-        return telem_fgtimings::verify( logBuff, len );
+        verified = telem_fgtimings::verify( logBuff, len );
+        break;
     default:
+        DEBUG_CRUMB( "verifyLogEntry unknown ev=" + std::to_string( ev ) +
+                     " actualEv=" + std::to_string( flatlogs::logHeader::eventCode( log ) ) + " logTs=" +
+                     logMapDebugTime( flatlogs::logHeader::timespec( log ) ) + " msgLen=" + std::to_string( len ) +
+                     " totalSize=" + std::to_string( flatlogs::logHeader::totalSize( log ) ) + " " );
         return false;
     }
+
+    if( !verified )
+    {
+        DEBUG_CRUMB( "verifyLogEntry failed ev=" + std::to_string( ev ) +
+                     " actualEv=" + std::to_string( flatlogs::logHeader::eventCode( log ) ) + " logTs=" +
+                     logMapDebugTime( flatlogs::logHeader::timespec( log ) ) + " msgLen=" + std::to_string( len ) +
+                     " totalSize=" + std::to_string( flatlogs::logHeader::totalSize( log ) ) + " " );
+    }
+
+    return verified;
 }
 
 std::string logMeta::fitsKeyword() const
