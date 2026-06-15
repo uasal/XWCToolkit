@@ -43,6 +43,53 @@ const std::string &logMeta::unavailableValue()
     return value;
 }
 
+bool verifyLogEntry( flatlogs::eventCodeT ev, char *log )
+{
+    if( log == nullptr )
+    {
+        return false;
+    }
+
+    flatlogs::bufferPtrT logBuff( log, []( char * ) {} );
+    flatlogs::msgLenT    len = flatlogs::logHeader::msgLen( log );
+
+    switch( ev )
+    {
+    case eventCodes::GIT_STATE:
+        return git_state::verify( logBuff, len );
+    case eventCodes::TEXT_LOG:
+        return text_log::verify( logBuff, len );
+    case eventCodes::USER_LOG:
+        return user_log::verify( logBuff, len );
+    case eventCodes::STATE_CHANGE:
+        return state_change::verify( logBuff, len );
+    case eventCodes::SOFTWARE_LOG:
+        return software_log::verify( logBuff, len );
+    case eventCodes::CONFIG_LOG:
+        return config_log::verify( logBuff, len );
+    case eventCodes::INDIDRIVER_START:
+        return indidriver_start::verify( logBuff, len );
+    case eventCodes::INDIDRIVER_STOP:
+        return indidriver_stop::verify( logBuff, len );
+    case eventCodes::OUTLET_STATE:
+        return outlet_state::verify( logBuff, len );
+    case eventCodes::OUTLET_CHANNEL_STATE:
+        return outlet_channel_state::verify( logBuff, len );
+    case eventCodes::TELEM_STAGE:
+        return telem_stage::verify( logBuff, len );
+    case eventCodes::TELEM_POKELOOP:
+        return telem_pokeloop::verify( logBuff, len );
+    case eventCodes::TELEM_OBSERVER:
+        return telem_observer::verify( logBuff, len );
+    case eventCodes::TELEM_STDCAM:
+        return telem_stdcam::verify( logBuff, len );
+    case eventCodes::TELEM_FGTIMINGS:
+        return telem_fgtimings::verify( logBuff, len );
+    default:
+        return false;
+    }
+}
+
 std::string logMeta::fitsKeyword() const
 {
     std::string keyw;
