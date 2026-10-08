@@ -16,6 +16,7 @@
 ../XWCTk/logger/tests/logFileRaw_test
 ../XWCTk/logger/tests/logFileRaw_fileTime_error_test
 ../XWCTk/logger/tests/logMap_test
+../XWCTk/logger/tests/pduTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
 
@@ -23,6 +24,8 @@
 
 ../XWCTk/tty/tests/ttyIOUtils_test
 
+../apps/virtualPDU/tests/virtualPDU_test
+../apps/acronameUsbHub/tests/acronameUsbHub_test
 ../apps/adcTracker/tests/adcTracker_test
 ../apps/alignLoop/tests/alignLoop_test
 ../apps/cacaoInterface/tests/cacaoInterface_test
@@ -81,6 +84,7 @@
 ../apps/t2wOffloader/tests/t2wOffloader_test
 ../apps/tcsInterface/tests/tcsInterface_test
 ../apps/timeSeriesSimulator/tests/timeSeriesSimulator_test
+../apps/trippLitePDU/tests/trippLitePDU_sim_test
 ../apps/trippLitePDU/tests/trippLitePDU_test
 ../apps/ttmModulator/tests/ttmModulator_test
 ../apps/usbtempMon/tests/usbtempMon_test
