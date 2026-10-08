@@ -12,7 +12,7 @@ namespace MagAOX
 namespace logger
 {
 
-timespec telem_outlet::lastRecord = { 0, 0 };
+timespec telem_outlet::lastRecord         = { 0, 0 };
 timespec telem_fgtimings::lastRecord      = { 0, 0 };
 timespec telem_observer::lastRecord       = { 0, 0 };
 timespec telem_pokeloop::lastRecord       = { 0, 0 };
