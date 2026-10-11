@@ -1,6 +1,5 @@
 /** \file logMeta.cpp
  * \brief Declares and defines the logMeta class and related classes.
- * \author Jared R. Males (jaredmales@gmail.com)
  *
  * \ingroup logger_files
  *
@@ -101,6 +100,9 @@ bool verifyLogEntry( flatlogs::eventCodeT ev, char *log )
         break;
     case eventCodes::TELEM_FGTIMINGS:
         verified = telem_fgtimings::verify( logBuff, len );
+        break;
+    case eventCodes::TELEM_OUTLET:
+        verified = telem_outlet::verify( logBuff, len );
         break;
     default:
         DEBUG_CRUMB( "verifyLogEntry unknown ev=" + std::to_string( ev ) +
