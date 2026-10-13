@@ -1,6 +1,5 @@
 /** \file telem.cpp
- * \brief The MagAO-X logger telemetery library
- * \author Jared R. Males (jaredmales@gmail.com)
+ * \brief The MagAO-X logger telemetry library
  *
  * \ingroup logger_types_files
  *
@@ -13,6 +12,7 @@ namespace MagAOX
 namespace logger
 {
 
+timespec telem_outlet::lastRecord         = { 0, 0 };
 timespec telem_fgtimings::lastRecord      = { 0, 0 };
 timespec telem_observer::lastRecord       = { 0, 0 };
 timespec telem_pokeloop::lastRecord       = { 0, 0 };
