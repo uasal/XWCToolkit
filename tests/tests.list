@@ -21,6 +21,7 @@
 ../XWCTk/logger/tests/pduTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
+../XWCTk/logger/tests/savingTelemetry_test
 
 ../XWCTk/sys/tests/thSetuid_test
 
