@@ -103,6 +103,9 @@ bool verifyLogEntry( flatlogs::eventCodeT ev, char *log )
     case eventCodes::TELEM_FGTIMINGS:
         verified = telem_fgtimings::verify( logBuff, len );
         break;
+    case eventCodes::TELEM_OUTLET:
+        verified = telem_outlet::verify( logBuff, len );
+        break;
     default:
         DEBUG_CRUMB( "verifyLogEntry unknown ev=" + std::to_string( ev ) +
                      " actualEv=" + std::to_string( flatlogs::logHeader::eventCode( log ) ) + " logTs=" +
