@@ -7,6 +7,9 @@
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/app/dev/tests/telemeter_test
 ../XWCTk/app/dev/tests/dm_test
+../XWCTk/app/dev/tests/dmTiming_test
+../XWCTk/app/dev/tests/dmTiming_integration_test
+../XWCTk/app/dev/tests/shmimMonitor_timing_test
 ../XWCTk/app/dev/tests/dev_test
 ../XWCTk/app/dev/tests/stdCamera_test
 ../XWCTk/app/dev/tests/stdCamera_roi_test
@@ -19,6 +22,7 @@
 ../XWCTk/logger/tests/logFileRaw_fileTime_error_test
 ../XWCTk/logger/tests/logMap_test
 ../XWCTk/logger/tests/pduTelemetry_test
+../XWCTk/logger/tests/dmTimingTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
 ../XWCTk/logger/tests/savingTelemetry_test
@@ -31,7 +35,9 @@
 ../apps/virtualPDU/tests/virtualPDU_test
 ../apps/acronameUsbHub/tests/acronameUsbHub_test
 ../apps/adcTracker/tests/adcTracker_test
+../apps/alpaoCtrl/tests/alpaoCtrl_test
 ../apps/alignLoop/tests/alignLoop_test
+../apps/bmcCtrl/tests/bmcCtrl_test
 ../apps/cacaoInterface/tests/cacaoInterface_test
 ../apps/closedLoopIndi/tests/closedLoopIndi_test
 ../apps/dmMode/tests/dmMode_test
@@ -44,6 +50,7 @@
 ../apps/flipperCtrl/tests/flipperCtrl_entrypoint_test
 ../apps/flowRPM/tests/flowRPM_test
 ../apps/indiTSAccumulator/tests/indiTSAccumulator_test
+../apps/irisaoCtrl/tests/irisaoCtrl_test
 ../apps/koolanceCtrl/tests/koolanceCtrl_test
 ../apps/kTracker/tests/kTracker_test
 ../apps/loPredCtrl/tests/loPredCtrl_test
