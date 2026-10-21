@@ -23,6 +23,7 @@
 ../XWCTk/logger/tests/logMap_test
 ../XWCTk/logger/tests/pduTelemetry_test
 ../XWCTk/logger/tests/dmTimingTelemetry_test
+../XWCTk/logger/tests/dmSyncoTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
 ../XWCTk/logger/tests/savingTelemetry_test
