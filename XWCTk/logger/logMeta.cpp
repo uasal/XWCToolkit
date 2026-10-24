@@ -112,6 +112,9 @@ bool verifyLogEntry( flatlogs::eventCodeT ev, char *log )
     case eventCodes::TELEM_FGSTAGE:
         verified = telem_fgstage::verify( logBuff, len );
         break;
+    case eventCodes::TELEM_FGTRACE:
+        verified = telem_fgtrace::verify( logBuff, len );
+        break;
     case eventCodes::TELEM_OUTLET:
         verified = telem_outlet::verify( logBuff, len );
         break;
