@@ -8,6 +8,8 @@
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/app/dev/tests/telemeter_test
 ../XWCTk/app/dev/tests/dm_test
+../XWCTk/app/dev/tests/frameGrabberTiming_test
+../XWCTk/app/dev/tests/frameGrabber_integration_test
 ../XWCTk/app/dev/tests/dmTiming_test
 ../XWCTk/app/dev/tests/dmCombTiming_test
 ../XWCTk/app/dev/tests/dmTiming_integration_test
@@ -24,6 +26,7 @@
 ../XWCTk/logger/tests/logFileRaw_fileTime_error_test
 ../XWCTk/logger/tests/logMap_test
 ../XWCTk/logger/tests/pduTelemetry_test
+../XWCTk/logger/tests/frameGrabberTelemetry_test
 ../XWCTk/logger/tests/dmTimingTelemetry_test
 ../XWCTk/logger/tests/dmSyncoTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
@@ -138,6 +141,7 @@
 ../lib/INDI/tests/INDI_test
 
 
+../XWCTk/common/tests/spscQueue_test
 ../XWCTk/common/tests/common_test
 ../XWCTk/ImageStreamIO/tests/ImageStreamIO_test
 ../XWCTk/modbus/tests/modbus_test
