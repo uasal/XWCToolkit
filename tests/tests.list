@@ -1,6 +1,7 @@
 
 ../XWCTk/app/tests/indiUtils_test
 ../XWCTk/app/tests/MagAOXApp_test
+../XWCTk/app/tests/MagAOXApp_threadStart_test
 ../XWCTk/app/tests/MagAOXAppExecute_test
 ../XWCTk/app/tests/stateCodes_test
 ../XWCTk/app/tests/semUtils_test
