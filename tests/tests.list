@@ -9,6 +9,7 @@
 ../XWCTk/app/dev/tests/dm_test
 ../XWCTk/app/dev/tests/dev_test
 ../XWCTk/app/dev/tests/stdCamera_test
+../XWCTk/app/dev/tests/stdCamera_roi_test
 
 ../XWCTk/file/tests/fileTimes_test
 ../XWCTk/file/tests/stdFileName_test
@@ -20,11 +21,13 @@
 ../XWCTk/logger/tests/pduTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
+../XWCTk/logger/tests/savingTelemetry_test
 
 ../XWCTk/sys/tests/thSetuid_test
 
 ../XWCTk/tty/tests/ttyIOUtils_test
 
+../apps/kcubeCtrl/tests/kcubeCtrl_test
 ../apps/virtualPDU/tests/virtualPDU_test
 ../apps/acronameUsbHub/tests/acronameUsbHub_test
 ../apps/adcTracker/tests/adcTracker_test
@@ -86,6 +89,8 @@
 ../apps/streamWriter/tests/streamWriter_test
 ../apps/streamWriter/tests/streamWriterSizing_test
 ../apps/streamWriter/tests/streamWriter_lifecycle_test
+../apps/streamWriter/tests/streamWriter_fault_test
+../apps/streamWriter/tests/streamWriter_entrypoint_test
 ../apps/strehlEstimator/tests/strehlEstimator_test
 ../apps/sysMonitor/tests/sysMonitor_test
 ../apps/t2wOffloader/tests/t2wOffloader_test
