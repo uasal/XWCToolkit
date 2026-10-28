@@ -13,6 +13,8 @@
 ../XWCTk/app/dev/tests/dmTiming_test
 ../XWCTk/app/dev/tests/dmCombTiming_test
 ../XWCTk/app/dev/tests/dmTiming_integration_test
+../XWCTk/app/dev/tests/dmCompletion_test
+../XWCTk/app/dev/tests/dmCompletion_integration_test
 ../XWCTk/app/dev/tests/shmimMonitor_timing_test
 ../XWCTk/app/dev/tests/dev_test
 ../XWCTk/app/dev/tests/stdCamera_test
