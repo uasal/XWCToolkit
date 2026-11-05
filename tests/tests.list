@@ -1,12 +1,26 @@
 
 ../XWCTk/app/tests/indiUtils_test
 ../XWCTk/app/tests/MagAOXApp_test
+../XWCTk/app/tests/MagAOXApp_threadStart_test
 ../XWCTk/app/tests/MagAOXAppExecute_test
 ../XWCTk/app/tests/stateCodes_test
 ../XWCTk/app/tests/semUtils_test
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/app/dev/tests/telemeter_test
 ../XWCTk/app/dev/tests/dm_test
+../XWCTk/app/dev/tests/frameGrabberTiming_test
+../XWCTk/app/dev/tests/frameGrabber_integration_test
+../XWCTk/app/dev/tests/dmTiming_test
+../XWCTk/app/dev/tests/dmCombTiming_test
+../XWCTk/app/dev/tests/dmTiming_integration_test
+../XWCTk/app/dev/tests/dmCompletion_test
+../XWCTk/app/dev/tests/dmCompletion_integration_test
+../XWCTk/app/dev/tests/dmReaderTiming_test
+../XWCTk/app/dev/tests/dmPipelineTiming_test
+../XWCTk/app/dev/tests/dmPipeline_integration_test
+../XWCTk/app/dev/tests/dmSaturation_test
+../XWCTk/app/dev/tests/dmSyncopationProducer_test
+../XWCTk/app/dev/tests/shmimMonitor_timing_test
 ../XWCTk/app/dev/tests/dev_test
 ../XWCTk/app/dev/tests/stdCamera_test
 ../XWCTk/app/dev/tests/frameGrabber_test
@@ -20,6 +34,11 @@
 ../XWCTk/logger/tests/logFileRaw_fileTime_error_test
 ../XWCTk/logger/tests/logMap_test
 ../XWCTk/logger/tests/pduTelemetry_test
+../XWCTk/logger/tests/frameGrabberTelemetry_test
+../XWCTk/logger/tests/frameGrabberTraceTelemetry_test
+../XWCTk/logger/tests/dmTimingTelemetry_test
+../XWCTk/logger/tests/dmSyncoTelemetry_test
+../XWCTk/logger/tests/dmPipelineTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
 ../XWCTk/logger/tests/savingTelemetry_test
@@ -32,7 +51,9 @@
 ../apps/virtualPDU/tests/virtualPDU_test
 ../apps/acronameUsbHub/tests/acronameUsbHub_test
 ../apps/adcTracker/tests/adcTracker_test
+../apps/alpaoCtrl/tests/alpaoCtrl_test
 ../apps/alignLoop/tests/alignLoop_test
+../apps/bmcCtrl/tests/bmcCtrl_test
 ../apps/cacaoInterface/tests/cacaoInterface_test
 ../apps/cameraSim/tests/cameraSim_emgain_test
 ../apps/closedLoopIndi/tests/closedLoopIndi_test
@@ -40,11 +61,16 @@
 ../apps/dmPokeCenter/tests/dmPokeCenter_test
 ../apps/dmPokeXCorr/tests/dmPokeXCorr_test
 ../apps/dmSpeckle/tests/dmSpeckle_test
+../apps/dmSyncopation/tests/dmSyncopation_test
+../apps/dmSyncopation/tests/syncoSimulation_test
+../apps/dmSyncopation/tests/syncoPipelineSimulation_test
+../apps/dmSyncopation/tests/syncoZeroTiming_test
 ../apps/filterWheelCtrl/tests/filterWheelCtrl_test
 ../apps/flipperCtrl/tests/flipperCtrl_test
 ../apps/flipperCtrl/tests/flipperCtrl_entrypoint_test
 ../apps/flowRPM/tests/flowRPM_test
 ../apps/indiTSAccumulator/tests/indiTSAccumulator_test
+../apps/irisaoCtrl/tests/irisaoCtrl_test
 ../apps/koolanceCtrl/tests/koolanceCtrl_test
 ../apps/kTracker/tests/kTracker_test
 ../apps/loPredCtrl/tests/loPredCtrl_test
@@ -62,6 +88,7 @@
 ../apps/ocam2KCtrl/tests/ocam2KCtrl_reconfig_test
 ../apps/ocam2KCtrl/tests/ocam2KCtrl_lifecycle_test
 ../apps/ocam2KCtrl/tests/ocam2KCtrl_temperature_test
+../apps/ocam2KCtrl/tests/ocam2KCtrl_housekeeping_test
 ../apps/cred2Ctrl/tests/cred2Ctrl_test
 ../apps/cred2Ctrl/tests/cred2Ctrl_lifecycle_test
 ../apps/cred2Ctrl/tests/cred2Utils_test
@@ -131,6 +158,8 @@
 ../lib/INDI/tests/INDI_test
 
 
+../XWCTk/common/tests/spscQueue_test
+../XWCTk/common/tests/latestSnapshot_test
 ../XWCTk/common/tests/common_test
 ../XWCTk/ImageStreamIO/tests/ImageStreamIO_test
 ../XWCTk/modbus/tests/modbus_test
