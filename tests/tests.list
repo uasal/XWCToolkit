@@ -16,6 +16,10 @@
 ../XWCTk/app/dev/tests/dmCompletion_test
 ../XWCTk/app/dev/tests/dmCompletion_integration_test
 ../XWCTk/app/dev/tests/dmReaderTiming_test
+../XWCTk/app/dev/tests/dmPipelineTiming_test
+../XWCTk/app/dev/tests/dmPipeline_integration_test
+../XWCTk/app/dev/tests/dmSaturation_test
+../XWCTk/app/dev/tests/dmSyncopationProducer_test
 ../XWCTk/app/dev/tests/shmimMonitor_timing_test
 ../XWCTk/app/dev/tests/dev_test
 ../XWCTk/app/dev/tests/stdCamera_test
@@ -34,6 +38,7 @@
 ../XWCTk/logger/tests/frameGrabberTraceTelemetry_test
 ../XWCTk/logger/tests/dmTimingTelemetry_test
 ../XWCTk/logger/tests/dmSyncoTelemetry_test
+../XWCTk/logger/tests/dmPipelineTelemetry_test
 ../XWCTk/logger/tests/logMeta_test
 ../XWCTk/logger/tests/logTypes_Accessor_test
 ../XWCTk/logger/tests/savingTelemetry_test
@@ -58,6 +63,7 @@
 ../apps/dmSpeckle/tests/dmSpeckle_test
 ../apps/dmSyncopation/tests/dmSyncopation_test
 ../apps/dmSyncopation/tests/syncoSimulation_test
+../apps/dmSyncopation/tests/syncoPipelineSimulation_test
 ../apps/dmSyncopation/tests/syncoZeroTiming_test
 ../apps/filterWheelCtrl/tests/filterWheelCtrl_test
 ../apps/flipperCtrl/tests/flipperCtrl_test
