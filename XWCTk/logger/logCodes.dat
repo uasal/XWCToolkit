@@ -40,8 +40,11 @@ telem_stdcam             20260    telem_stdcam
 
 
 
+telem_dmtimings          20892    telem_dmtimings
 
 telem_fgtimings          20905    telem_fgtimings
+telem_fgstage            20906    telem_fgstage
+telem_fgtrace            20907    telem_fgtrace
 
 
 
