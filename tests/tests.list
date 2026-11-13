@@ -5,6 +5,7 @@
 ../XWCTk/app/tests/MagAOXAppExecute_test
 ../XWCTk/app/tests/stateCodes_test
 ../XWCTk/app/tests/semUtils_test
+../XWCTk/app/tests/framePoll_test
 ../XWCTk/app/dev/tests/outletController_test
 ../XWCTk/app/dev/tests/telemeter_test
 ../XWCTk/app/dev/tests/dm_test
