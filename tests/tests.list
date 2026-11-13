@@ -170,6 +170,7 @@
 
 
 ../XWCTk/common/tests/spscQueue_test
+../XWCTk/common/tests/streamCopy_test
 ../XWCTk/common/tests/latestSnapshot_test
 ../XWCTk/common/tests/common_test
 ../XWCTk/ImageStreamIO/tests/ImageStreamIO_test
