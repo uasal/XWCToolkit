@@ -12,6 +12,7 @@ namespace MagAOX
 namespace logger
 {
 
+/// Initial last-record times for the telemetry types tracked by the recorder.
 timespec telem_outlet::lastRecord         = { 0, 0 };
 timespec telem_fgtimings::lastRecord      = { 0, 0 };
 timespec telem_observer::lastRecord       = { 0, 0 };
