@@ -174,6 +174,7 @@ TEST_CASE( "Call to accessor with invalid member", "[libMagAOX::logger::logTypes
 
 
 
+
     SECTION( "telem_fgtimings" )
     {
         MagAOX::logger::logMetaDetail lmd = MagAOX::logger::telem_fgtimings::getAccessor( "" );
