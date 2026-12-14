@@ -226,6 +226,21 @@ set(XWCTk_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 set(XWCTk_PLUGIN_DIR "${XWCTK_PLUGIN_PATH}")
 include(XWCTkLogPlugin)
 
+# Optional harnesses, off by default: XWCToolkit itself needs neither Qt nor Python.
+# The GUI harness (gui/): Qt 5 and Qwt; app packages build GUIs with xwctk_add_gui() (cmake/XWCTkGui.cmake).
+option(XWCTK_BUILD_GUI "Build, test and install the GUI harness (needs Qt 5 and Qwt)" OFF)
+if(XWCTK_BUILD_GUI)
+    add_subdirectory(gui)
+endif()
+# The Python harness (magaox-python/, scripts/write_magaox_pidfile): installed into a conda environment; app
+# packages install Python apps with xwctk_add_python_app() (cmake/XWCTkPython.cmake).
+option(XWCTK_BUILD_PYTHON "Install the Python harness into the conda environment XWCTK_PYTHON" OFF)
+set(XWCTK_PYTHON "/opt/conda/envs/xwctk/bin/python" CACHE FILEPATH "Python of the conda environment for Python apps")
+if(XWCTK_BUILD_PYTHON)
+    include(XWCTkPython)
+    xwctk_python_harness()
+endif()
+
 # Tests - controlled by BUILD_TESTING (from CTest, default ON)
 # Disable with: cmake -DBUILD_TESTING=OFF ..
 if(BUILD_TESTING)

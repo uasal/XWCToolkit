@@ -25,6 +25,15 @@ set(XWCTk_LOGCODES_FILE "${PACKAGE_PREFIX_DIR}/share/XWCTk/logger/logCodes.dat")
 find_program(XWCTk_FLATLOGCODES flatlogcodes HINTS "${PACKAGE_PREFIX_DIR}/bin" NO_DEFAULT_PATH REQUIRED)
 include("${CMAKE_CURRENT_LIST_DIR}/XWCTkLogPlugin.cmake")
 
+# The optional harnesses: xwctk_add_gui() needs XWCToolkit built with XWCTK_BUILD_GUI=ON, xwctk_add_python_app()
+# with XWCTK_BUILD_PYTHON=ON (both stop with an explanation otherwise)
+set(XWCTk_GUI_DIR "${PACKAGE_PREFIX_DIR}/include/XWCTk/gui")
+if(NOT XWCTK_PYTHON)
+    set(XWCTK_PYTHON "@XWCTK_PYTHON@")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/XWCTkGui.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/XWCTkPython.cmake")
+
 # For app packages' tests: Catch2's shared main, as MagAOX's app tests are built (include/XWCTk/tests also holds
 # catch2/, testXWC.hpp, testMacrosINDI.hpp and outletAppTest.hpp)
 set(XWCTk_TEST_MAIN "${PACKAGE_PREFIX_DIR}/include/XWCTk/tests/testMain.cpp")

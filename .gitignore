@@ -6,3 +6,7 @@ XWCTk/logger/types/generated/
 
 # Default build folder of sync/build_and_test.sh
 _build/
+# Python
+__pycache__/
+*.pyc
+*.egg-info/

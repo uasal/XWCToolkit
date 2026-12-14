@@ -64,6 +64,9 @@ The following options are available on build. They do not need to be set, but ca
 | `BUILD_SHARED_LIBS`         | ON                    | Build all libraries as shared libraries |
 | `MXLIB_MILK`                | TRUE                  | Enable milk (required by mxlib) |
 | `XWCTK_BUILD_<utility>`     | ON                    | Build the utility `<utility>` (one option per utility listed in section 3), and its tests |
+| `XWCTK_BUILD_GUI`           | OFF                   | Build, test and install the GUI harness (needs Qt 5 and Qwt) |
+| `XWCTK_BUILD_PYTHON`        | OFF                   | Test and install the Python harness, into the conda environment of `XWCTK_PYTHON` |
+| `XWCTK_PYTHON`              | `/opt/conda/envs/xwctk/bin/python` | Python of that conda environment |
 
 #### 2.2 Paths
 
@@ -131,6 +134,15 @@ A package's log types are built with the CMake function `xwctk_add_log_plugin()`
 copied from MagAOX keep MagAOX's codes; new types use a block of 100 codes from 40000 (ESCapps: 40000-40099), as
 XWCTkapps' `logger/logCodes.dat` describes. The plugin interface is `XWCTk/logger/plugin.hpp`;
 `XWCTk/logger/logPluginLoader.hpp` lists where plugins are searched for, and the rules for setuid programs.
+
+### GUIs and Python apps
+
+With `-DXWCTK_BUILD_GUI=ON`, XWCToolkit installs MagAOX's GUI harness (its GUI library, generic widgets and the
+widgets of the core's device classes) in `include/XWCTk/gui`, and `cmake/XWCTkGui.cmake`, whose `xwctk_add_gui()`
+builds a package's GUIs. With `-DXWCTK_BUILD_PYTHON=ON`, it installs MagAOX's Python package (`magaox-python`)
+into the conda environment, and `cmake/XWCTkPython.cmake`, whose `xwctk_add_python_app()` installs a package's
+Python apps. `sync/env/install_xwctk_deps_ubuntu24.sh --gui --python` installs what these need; `sync/README.md`
+describes the options.
 
 ## 5. Software Install
 
