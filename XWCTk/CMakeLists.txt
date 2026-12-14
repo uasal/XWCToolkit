@@ -11,31 +11,10 @@ message(STATUS "Starting XWCTk library configuration")
 # Source Files
 # ============================================================================
 
-set(XWCTK_SOURCES
-    app/MagAOXApp.cpp
-    app/stateCodes.cpp
-    app/dev/ioDevice.cpp
-    app/dev/outletController.cpp
-    app/dev/stdCamera.cpp
-    file/stdFileName.cpp
-    file/stdSubDir.cpp
-    logger/logBinarySchemata.cpp
-    logger/logFileRaw.cpp
-    logger/logManager.cpp
-    logger/logMap.cpp
-    logger/logMeta.cpp
-    logger/logPluginLoader.cpp
-    logger/types/telem.cpp
-    modbus/modbus.cpp
-    sys/runCommand.cpp
-    sys/thSetuid.cpp
-    tty/netSerial.cpp
-    tty/telnetConn.cpp
-    tty/ttyErrors.cpp
-    tty/ttyIOUtils.cpp
-    tty/ttyUSB.cpp
-    tty/usbDevice.cpp
-)
+# Every .cpp of the core library except tests and documentation: the same set MagAOX's libMagAOX/Makefile
+# builds, plus XWCToolkit's plugin loader. A glob, so new MagAOX source files are built without CMake changes.
+file(GLOB_RECURSE XWCTK_SOURCES CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER XWCTK_SOURCES EXCLUDE REGEX "(^|/)(tests|doc)/")
 
 # ============================================================================
 # Generated Code Directories
@@ -315,48 +294,6 @@ install(DIRECTORY ${SRC_LOGGER_GENERATED_DIR}/
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    # app/ tests
-    add_xwctk_test(app MagAOXApp app/tests/MagAOXApp_test.cpp)
-    add_xwctk_test(app MagAOXAppExecute app/tests/MagAOXAppExecute_test.cpp)
-    add_xwctk_test(app indiUtils app/tests/indiUtils_test.cpp)
-    add_xwctk_test(app semUtils app/tests/semUtils_test.cpp)
-    add_xwctk_test(app stateCodes app/tests/stateCodes_test.cpp)
-
-    # app/dev/ tests
-    add_xwctk_test(app_dev dev app/dev/tests/dev_test.cpp)
-    add_xwctk_test(app_dev dm app/dev/tests/dm_test.cpp)
-    add_xwctk_test(app_dev outletController app/dev/tests/outletController_test.cpp)
-    add_xwctk_test(app_dev telemeter app/dev/tests/telemeter_test.cpp)
-
-    # common/ tests
-    add_xwctk_test(common common common/tests/common_test.cpp)
-
-    # file/ tests
-    add_xwctk_test(file fileTimes file/tests/fileTimes_test.cpp)
-    add_xwctk_test(file stdFileName file/tests/stdFileName_test.cpp)
-    add_xwctk_test(file stdSubDir file/tests/stdSubDir_test.cpp)
-
-    # ImageStreamIO/ tests
-    add_xwctk_test(ImageStreamIO ImageStreamIO ImageStreamIO/tests/ImageStreamIO_test.cpp)
-
-    # logger/ tests
-    add_xwctk_test(logger catch2 logger/tests/catch2_tests.cpp)
-    add_xwctk_test(logger logFileRaw logger/tests/logFileRaw_test.cpp)
-    add_xwctk_test(logger logFileRaw_fileTime_error logger/tests/logFileRaw_fileTime_error_test.cpp)
-    add_xwctk_test(logger logMap logger/tests/logMap_test.cpp)
-    add_xwctk_test(logger logTypes_Accessor logger/tests/logTypes_Accessor_test.cpp)
-
-    # modbus/ tests
-    add_xwctk_test(modbus modbus modbus/tests/modbus_test.cpp)
-
-    # sys/ tests
-    add_xwctk_test(sys runCommand sys/tests/runCommand_test.cpp)
-    add_xwctk_test(sys thSetuid sys/tests/thSetuid_test.cpp)
-
-    # tty/ tests
-    add_xwctk_test(tty tty tty/tests/tty_test.cpp)
-    add_xwctk_test(tty ttyIOUtils tty/tests/ttyIOUtils_test.cpp)
-endif()
+# Tests are registered in tests/CMakeLists.txt, from MagAOX's tests/tests.list.
 
 message(STATUS "XWCTk library configuration complete")

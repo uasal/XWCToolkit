@@ -12,9 +12,4 @@ add_utility(cursesINDI
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    add_utils_test(cursesINDI cursesINDI tests/cursesINDI_test.cpp
-        DEPENDENCIES ${CURSES_LIBRARIES}
-        INCLUDES ${CURSES_INCLUDE_DIRS}
-    )
-endif()
+# Tests: registered in tests/CMakeLists.txt from MagAOX's tests/tests.list.

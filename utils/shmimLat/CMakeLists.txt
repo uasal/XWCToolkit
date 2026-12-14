@@ -12,6 +12,4 @@ add_utility(shmimLat
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    add_utils_test(shmimLat shmimLat tests/shmimLat_test.cpp)
-endif()
+# Tests: registered in tests/CMakeLists.txt from MagAOX's tests/tests.list.

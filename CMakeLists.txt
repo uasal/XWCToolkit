@@ -11,6 +11,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+# MagAOX's code needs GCC 14 or newer (MagAOX's own Make build refuses older GCC).
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14)
+    message(FATAL_ERROR "GCC ${CMAKE_CXX_COMPILER_VERSION} found; XWCToolkit needs GCC 14 or newer. "
+                        "On Ubuntu 24.04: sudo apt install gcc-14 g++-14, then configure in a new build folder "
+                        "with  CC=gcc-14 CXX=g++-14 cmake -S . -B _build")
+endif()
+
 # ============================================================================
 # CMake Modules and Configuration
 # ============================================================================
@@ -173,17 +180,26 @@ find_program(GENGITHEAD_SH gengithead.sh REQUIRED
     HINTS /usr/local/bin ${PREFIX}/bin
 )
 
+# MagAOX code includes "../../magaox_git_version.h", which MagAOX's Make build writes at the top of its
+# repository. Write it with the MAGAOX_ prefix into the build folder too, and put a folder two levels below it
+# on every target's include path, so those unchanged include lines find it.
+set(MAGAOX_GIT_VERSION_DIR "${CMAKE_CURRENT_BINARY_DIR}/magaox_git_version")
+set(MAGAOX_GIT_VERSION_HEADER "${MAGAOX_GIT_VERSION_DIR}/magaox_git_version.h")
+file(MAKE_DIRECTORY ${MAGAOX_GIT_VERSION_DIR}/include/here)
+
 add_custom_command(
-    OUTPUT ${GIT_VERSION_HEADER}
+    OUTPUT ${GIT_VERSION_HEADER} ${MAGAOX_GIT_VERSION_HEADER}
     COMMAND ${GENGITHEAD_SH} ${CMAKE_CURRENT_SOURCE_DIR} ${GIT_VERSION_HEADER} XWCTK
+    COMMAND ${GENGITHEAD_SH} ${CMAKE_CURRENT_SOURCE_DIR} ${MAGAOX_GIT_VERSION_HEADER} MAGAOX
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    COMMENT "Generating git version header via gengithead.sh"
+    COMMENT "Generating git version headers via gengithead.sh"
     VERBATIM
 )
 
 add_custom_target(git_version_header
-    DEPENDS ${GIT_VERSION_HEADER}
+    DEPENDS ${GIT_VERSION_HEADER} ${MAGAOX_GIT_VERSION_HEADER}
 )
+include_directories(${MAGAOX_GIT_VERSION_DIR}/include/here)
 
 # Make the generated header available to all targets
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
@@ -195,6 +211,16 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
 add_subdirectory(lib)
 add_subdirectory(XWCTk)
 add_subdirectory(utils)
+
+# xctrl starts and stops apps: MagAOX's scripts/xctrl, installed where MagAOX installs it and, as MagAOX does, linked
+# from ${CMAKE_INSTALL_PREFIX}/bin so that it is on PATH. A Python script: running it needs python (python-is-python3
+# on Ubuntu), psutil and tmux; building XWCToolkit does not.
+install(PROGRAMS scripts/xctrl DESTINATION "${XWCTK_BIN_PATH}" COMPONENT utilities)
+install(CODE "
+    set(_xwctk_xctrl \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/xctrl\")
+    file(CREATE_LINK \"${XWCTK_BIN_PATH}/xctrl\" \"\${_xwctk_xctrl}\" SYMBOLIC)
+    list(APPEND CMAKE_INSTALL_MANIFEST_FILES \"\${_xwctk_xctrl}\")
+" COMPONENT utilities)
 
 # Tests - controlled by BUILD_TESTING (from CTest, default ON)
 # Disable with: cmake -DBUILD_TESTING=OFF ..
@@ -361,3 +387,15 @@ message(STATUS "")
 message(STATUS "To build: cmake --build . [--target <target>]")
 message(STATUS "To install: cmake --install . [--component <component>]")
 message(STATUS "")
+
+# Refresh the dynamic linker's cache after installing, so that programs find XWCToolkit's shared libraries
+# (libXWCTk.so, ...). Setuid apps ignore LD_LIBRARY_PATH, so they depend on it. Needs root, as installing to
+# /usr/local does; skipped when installing into a staging folder (DESTDIR).
+install(CODE [[
+    if("$ENV{DESTDIR}" STREQUAL "")
+        execute_process(COMMAND ldconfig RESULT_VARIABLE _xwctk_ldconfig ERROR_QUIET)
+        if(NOT _xwctk_ldconfig EQUAL 0)
+            message(WARNING "ldconfig failed: run 'sudo ldconfig' so that programs find XWCToolkit's libraries")
+        endif()
+    endif()
+]])

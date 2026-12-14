@@ -1,4 +1,8 @@
 .vscode/
 build/
-XWCTK/logger/generated
-XWCTK/logger/types/generated
+# Written into the source tree by the CMake build (XWCTk/CMakeLists.txt); never committed
+XWCTk/logger/generated/
+XWCTk/logger/types/generated/
+
+# Default build folder of sync/build_and_test.sh
+_build/

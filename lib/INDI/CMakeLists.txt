@@ -19,15 +19,4 @@ target_include_directories(indi
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    add_executable(indi_test tests/INDI_test.cpp)
-    target_link_libraries(indi_test PRIVATE indi indi_common lilxml flatlogs)
-    target_include_directories(indi_test PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/INDI
-        ${CMAKE_CURRENT_SOURCE_DIR}/libcommon
-        ${CMAKE_CURRENT_SOURCE_DIR}/liblilxml
-        ${CATCH2_INCLUDE_DIR}
-    )
-    add_test(NAME lib::INDI COMMAND indi_test)
-    message(STATUS "Test registered: lib::INDI")
-endif()
+# Tests: registered in tests/CMakeLists.txt from MagAOX's tests/tests.list.

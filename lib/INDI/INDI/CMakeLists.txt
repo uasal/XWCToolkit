@@ -4,8 +4,6 @@
 
 add_executable(indiserver
     indiserver.c
-    strcat_varargs.c
-    open_named_fifo.c
     fq.c
 )
 
@@ -29,7 +27,7 @@ target_compile_definitions(indiserver PRIVATE
 target_include_directories(indiserver PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../liblilxml
 )
-target_link_libraries(indiserver PRIVATE lilxml ZLIB::ZLIB)
+target_link_libraries(indiserver PRIVATE lilxml ZLIB::ZLIB Threads::Threads)
 
 # ============================================================================
 # getINDI - Get INDI property values

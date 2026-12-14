@@ -11,6 +11,4 @@ add_utility(shmimPlot
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    add_utils_test(shmimPlot shmimPlot tests/shmimPlot_test.cpp)
-endif()
+# Tests: registered in tests/CMakeLists.txt from MagAOX's tests/tests.list.

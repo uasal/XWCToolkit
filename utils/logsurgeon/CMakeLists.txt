@@ -12,6 +12,4 @@ add_utility(logsurgeon
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    add_utils_test(logsurgeon logsurgeon_config tests/logsurgeon_config_test.cpp)
-endif()
+# Tests: registered in tests/CMakeLists.txt from MagAOX's tests/tests.list.

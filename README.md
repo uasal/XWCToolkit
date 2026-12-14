@@ -4,10 +4,14 @@ This is the core library extracted from [MagAOX](https://github.com/magao-x/MagA
 
 ## 1. Dependencies
 
-> #### 1.1 Provisioning host - *to be updated*
->
-> The [XWCTk provisioning playbook](https://github.com/uasal/XWCTk_provisioning_playbook) can be used to automatically install dependencies and build the directory and permission structure required to run XWCToolkit. The playbook provisions the target host and then installs the XWCToolkit & the [ESCapps](https://github.com/uasal/ESCapps/) repository. The playbook requires [Ansible](https://docs.ansible.com/ansible/latest/getting_started/introduction.html), but Ansible does not need to be installed on the target host, just on the machine running the playbook.
+#### 1.1 Installing them (Ubuntu 24.04, x86_64 or arm64)
 
+`sync/env/install_xwctk_deps_ubuntu24.sh` installs everything below at the versions MagAO-X uses, including
+GCC 14, which MagAOX's code needs (configure with `CC=gcc-14 CXX=g++-14`). `sync/env/configure_system_ubuntu24.sh`
+sets up the computer for apps (section 5); `sync/build_and_test.sh` builds and runs the tests.
+
+The [XWCTk provisioning playbook](https://github.com/uasal/XWCTk_provisioning_playbook) (Ansible) has not been
+updated for these scripts.
 
 #### 1.2 List of dependencies
 1. milk & ImageStreamIO (https://github.com/milk-org/milk)
@@ -26,8 +30,9 @@ This is the core library extracted from [MagAOX](https://github.com/magao-x/MagA
 8. xrif
     - a fast, high performance, lossless compression system.
     - [clone](https://github.com/jaredmales/xrif) and follow [instructions](https://github.com/jaredmales/xrif?tab=readme-ov-file#configure-make-and-install)
-9. openmp (multi-platform shared-memory multiprocessing programming interface included in [ubuntu])
-10. flatbuffers (https://google.github.io/flatbuffers/flatbuffers_guide_building.html)
+9. xxd (turns binary log schemas into C arrays during the build). Get from package manager: xxd [ubuntu]
+10. openmp (multi-platform shared-memory multiprocessing programming interface included in [ubuntu])
+11. flatbuffers (https://google.github.io/flatbuffers/flatbuffers_guide_building.html)
    To build and install the flatc compiler and install the include files in /usr/local:
    ```
    $ cmake -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -43,33 +48,32 @@ This is the core library extracted from [MagAOX](https://github.com/magao-x/MagA
 
 For a standard build and install:
 ```
-mkdir build
-cd build
-cmake ..
-cmake --build .
-cmake --install
+CC=gcc-14 CXX=g++-14 cmake -S . -B build
+cmake --build build -j"$(nproc)"
+sudo cmake --install build
 ```
 
 However, various defaults can be changed with build options.
 
 #### 2.1 Options
 
-The following options are avialable on build. They do not need to be set, but can be used to override relevant defaults.
+The following options are available on build. They do not need to be set, but can be used to override relevant defaults.
 
 | Name                        | Default               | Description |
 |-----------------------------|-----------------------|-------------|
 | `BUILD_SHARED_LIBS`         | ON                    | Build all libraries as shared libraries |
 | `MXLIB_MILK`                | TRUE                  | Enable milk (required by mxlib) |
+| `XWCTK_BUILD_<utility>`     | ON                    | Build the utility `<utility>` (one option per utility listed in section 3), and its tests |
 
 #### 2.2 Paths
 
-The following options are avialable on build. They do not need to be set, but can be used to override relevant defaults.
+The following options are available on build. They do not need to be set, but can be used to override relevant defaults.
 
 | Name                        | Default                  | Description |
 |-----------------------------|--------------------------|-------------|
 | `XWCTK_PREFIX`              | `/opt/MagAOX`            | Base directory for MagAOX vendor, packages, configs, drivers, apps & logs |
 | `PREFIX`                    | `/usr/local`             | Default system installation path |
-| `XWCTK_APPS_PATH`           | `/opt/MagAOX/apps`       | Path to XWCTk apps directory |
+| `XWCTK_APPS_PATH`           | `/opt/MagAOX/apps`       | Where app packages are cloned, by convention (any folder works) |
 | `MILK_PATH`                 | `${PREFIX}/milk-1.03.00` | Path to the milk directory |
 | `MXLIB_PATH`                | `${PREFIX}/lib`          | Path to the mxlib lib directory |
 | `INGR_LIB_PATH`             | `${PREFIX}/lib`          | Path to the instGraph lib |
@@ -79,11 +83,11 @@ The following options are avialable on build. They do not need to be set, but ca
 ## 3. Building
 
 The system builds and installs:
-- the core `XWCTK` header-only library, 
-as well as dependecy libraries:
-- `flatlogslib` (based on `flatbuffers`),
-- `libtelnet` (elnet protocol allowing for programmatic access to a telnet server),
-- `libcommon` (LBTI INDI application framework), and
+- the core library `libXWCTk`,
+as well as dependency libraries:
+- `flatlogs` (based on `flatbuffers`),
+- `libtelnet` (telnet protocol allowing for programmatic access to a telnet server),
+- `libindi`, `libindi_common` (LBTI INDI application framework), and
 - `liblilxml` (LBTI library to handle parsing and processing an XML file)
 
 The system also builds and installs the following executables:
@@ -94,13 +98,15 @@ The system also builds and installs the following executables:
 - `evalINDI` (connects to an indiserver and listens for the values of properties to evaluate an arithmetic expression; see man page for details)
 - `xindidriver` (acts as the INDI driver for indiserver, but pass the STDIN and STDOUT to/from FIFOs exposed by a device controller with INDI driver functionality)
 - `cursesINDI` (utility for curses-type INDI parameter control)
-- `instGraph` (utility for mapping the path of light across the instrument)
 - `logdump` (utility to dump MagAO-X binary logs to stdout)
-- `logstream` (utility to stream MagAO-X binary logs to stdout)
 - `logsurgeon` (utility to fix corrupted MagAO-X binary logs)
+- `shmimDelta`, `shmimInfo`, `shmimLat`, `shmimPlot` (utilities to inspect shared-memory image streams)
 - `xrif2fits` (utility to read images from an xrif archive and write to FITS)
 - `xrif2shmim` (utility to stream images from an xrif archive to shared memory)
 - `xindiserver` (XWCTk app that wraps INDI Server)
+- `xctrl` (MagAOX's script to start, stop and inspect apps; needs python, psutil and tmux to run)
+
+Each utility in this list from `cursesINDI` to `xindiserver` can be left out with `-DXWCTK_BUILD_<utility>=OFF`.
 
 Note the difference between the `apps` and `utils` components, is that upon install MagAO-X Applications get setuid, whereas the utilities do not.
 
@@ -151,13 +157,15 @@ extern "C" {
 
 ## 5. Software Install
 
-Install requires root privileges.
+Install requires root privileges. It also refreshes the dynamic linker's cache (`ldconfig`), so that apps,
+which run setuid and so ignore `LD_LIBRARY_PATH`, find XWCToolkit's shared libraries.
 
 ### Directory structure
 
 | Directory                   | Description |
 |-----------------------------|-------------|
 | `/opt/MagAOX`               | MagAOX system directory |
+| `/opt/MagAOX/apps`          | Clones of app packages (see section 4) |
 | `/opt/MagAOX/bin`           | Contains all applications |
 | `/opt/MagAOX/calib`         | [magao-x/calib](https://github.com/magao-x/calib) repo for instrument calibration files |
 | `/opt/MagAOX/config`        | [magao-x/config](https://github.com/magao-x/config) repo for instrument config files |
@@ -169,10 +177,13 @@ Install requires root privileges.
 | `/opt/MagAOX/secrets`       | Directory containing device passwords, etc. |
 | `/opt/MagAOX/source`        | Directory containing clones of this repo, [cacao-org/cacao](https://github.com/cacao-org/cacao), [jaredmales/mxlib](https://github.com/jaredmales/mxlib)                    , [jaredmales/milkzmq](https://github.com/jaredmales/milkzmq) |
 | `/opt/MagAOX/sys`           | Directory for application status files, e.g. PID lock-files |
+| `/opt/MagAOX/telem`         | Directory where telemetry is written by the applications |
 | `/opt/MagAOX/vendor`        | Vendor software packages (anything we aren't frequent committers to ourselves) |
 
-This directory structure is #define-ed in [libMagAOX/common/defaults.hpp](https://github.com/magao-x/MagAOX/blob/master/libMagAOX/common/paths.hpp).
-System directories are created and permissions are set by [setup/steps/ensure_dirs_and_perms.sh](https://github.com/magao-x/MagAOX/blob/master/setup/steps/ensure_dirs_and_perms.sh). If permissions get out of whack, it is safe to re-run that script.
+The folders for config, calib, logs, telem, sys, secrets, drivers and rawimages are #define-ed in
+`XWCTk/common/paths.hpp`; bin, apps and plugins are CMake settings (section 2.2).
+`sync/env/configure_system_ubuntu24.sh` creates them with MagAO-X's owners and permissions, with the rest of the
+setup apps need (`sync/README.md`). Apps run as `xsup`. It is safe to re-run.
 
 ## 5 Documentation
 

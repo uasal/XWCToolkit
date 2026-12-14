@@ -25,6 +25,10 @@ set(XWCTk_EVENT_CODE_MIN_EXTERNAL @XWCTK_EVENT_CODE_MIN_EXTERNAL@)
 # CMake utility scripts directory (for GenerateBinarySchemata.cmake, etc.)
 set(XWCTk_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
+# For app packages' tests: Catch2's shared main, as MagAOX's app tests are built (include/XWCTk/tests also holds
+# catch2/, testXWC.hpp, testMacrosINDI.hpp and outletAppTest.hpp)
+set(XWCTk_TEST_MAIN "${PACKAGE_PREFIX_DIR}/include/XWCTk/tests/testMain.cpp")
+
 include(CMakeFindDependencyMacro)
 
 # Find all dependencies that XWCTk requires

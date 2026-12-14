@@ -47,10 +47,4 @@ install(TARGETS flatlogcodes
 # Tests
 # ============================================================================
 
-if(BUILD_TESTING)
-    add_executable(flatlogs_test tests/flatlogcodes_test.cpp)
-    target_link_libraries(flatlogs_test PRIVATE flatlogs)
-    target_include_directories(flatlogs_test PRIVATE ${CATCH2_INCLUDE_DIR})
-    add_test(NAME lib::flatlogs COMMAND flatlogs_test)
-    message(STATUS "Test registered: lib::flatlogs")
-endif()
+# Tests: registered in tests/CMakeLists.txt from MagAOX's tests/tests.list.
