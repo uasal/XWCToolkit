@@ -121,6 +121,12 @@ bool verifyLogEntry( flatlogs::eventCodeT ev, char *log )
         verified = telem_outlet::verify( logBuff, len );
         break;
     default:
+        // XWCToolkit: entries of app-package log types are verified by their plugin (see logger/plugin.hpp)
+        if( logPluginCodeValid( ev ) )
+        {
+            verified = logPluginVerify( ev, logBuff, len );
+            break;
+        }
         DEBUG_CRUMB( "verifyLogEntry unknown ev=" + std::to_string( ev ) +
                      " actualEv=" + std::to_string( flatlogs::logHeader::eventCode( log ) ) + " logTs=" +
                      logMapDebugTime( flatlogs::logHeader::timespec( log ) ) + " msgLen=" + std::to_string( len ) +
