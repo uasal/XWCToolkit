@@ -75,6 +75,13 @@ private:
    /// Flag to hold the status of this connection.
    bool m_good {true};
 
+   /// Mutex protecting the lifecycle and use of m_outGoing.
+   /** This is intentionally separate from MagAOXApp::m_indiMutex so callers can
+     * reach sendNewProperty() regardless of whether they already hold the app's
+     * INDI lock.
+     */
+   std::mutex m_outGoingMutex;
+
 public:
 
    /// Public c'tor
@@ -153,62 +160,33 @@ indiDriver<parentT>::indiDriver ( parentT * parent,
    }
    setOutputFd(fd);
 
-   // If the INDI server ctrl FIFO name is an empty string, then return
-   if (parent->indiserver_ctrl_fifo() == "") { return; }
-
-   /////////////////////////////////////////////////////////////////////
-   // If the INDI server ctrl FIFO name is not an empty string, then
-   // open that INDI server ctrl FIFO, and write to it the prefix string
-   //
-   //   start /opt/MagAOX/fifos/driver_name
-   //
-   // This will notify the INDI server that this INDI driver is live and
-   // where to find its .in and .out FIFOs (above)
-   /////////////////////////////////////////////////////////////////////
-
-   // - Append the the INDI driver .in file name to "start "
-   std::string start_string{"start "};
-   start_string += parent->driverInName();
-
-   // - Ensure the last three characters in the string are ".in"
-   int nchars = start_string.size() - 3;
-
-   if (nchars < 1 || start_string.substr(nchars<0 ? 0 : nchars) != ".in")
-   {
-      parentT::template log<logger::software_error>({__FILE__, __LINE__, 0, "Error:  INDI driver input FIFO name does not end in [.in]"});
-      m_good = false;
-      return;
-   }
-
-   // - Truncate that ".in" extension from the string, append a newline,
-   //   and increment the char count
-   start_string = start_string.substr(0,nchars++) + std::string("\n");
-
-   // - Open the INDI server ctrl FIFO
+   // Open the ctrl fifo and write a single byte to it to trigger a restart
+   // of the xindidriver process.
+   // This allows indiserver to refresh everything.
    errno = 0;
-   fd = open( parent->indiserver_ctrl_fifo().c_str(), O_RDWR);
+   fd = open( parent->driverCtrlName().c_str(), O_RDWR);
    if(fd < 0)
    {
-      parentT::template log<logger::software_error>({__FILE__, __LINE__, errno, "Error opening INDI server control FIFO."});
+      parentT::template log<logger::software_error>({__FILE__, __LINE__, errno, "Error opening control INDI FIFO."});
       m_good = false;
       return;
    }
-
-   // - Write the "start ...\n" string to the INDI server ctrl FIFO
-   int wrno = write(fd, start_string.c_str(), nchars);
+   char c = 0;
+   int wrno = write(fd, &c, 1);
    if(wrno < 0)
    {
-      parentT::template log<logger::software_error>({__FILE__, __LINE__, errno, "Error writing to INDI server control FIFO."});
+      parentT::template log<logger::software_error>({__FILE__, __LINE__, errno, "Error writing to control INDI FIFO."});
       m_good = false;
    }
 
-   // - Close the INDI server ctrl FIFO
+
    close(fd);
 }
 
 template<class parentT>
 indiDriver<parentT>::~indiDriver()
 {
+   std::lock_guard<std::mutex> lock(m_outGoingMutex);
    if(m_outGoing) delete m_outGoing;
 
 }
@@ -251,6 +229,8 @@ void  indiDriver<parentT>::update()
 template<class parentT>
 int  indiDriver<parentT>::sendNewProperty( const pcf::IndiProperty &ipRecv )
 {
+   std::lock_guard<std::mutex> lock(m_outGoingMutex);
+
    //If there is an existing client, check if it has exited.
    if( m_outGoing != nullptr)
    {

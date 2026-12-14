@@ -1,6 +1,5 @@
-/** \file magAOXApp.hpp
+/** \file MagAOXApp.hpp
  *  \brief The basic MagAO-X Application
- *  \author Jared R. Males (jaredmales@gmail.com)
  *  \ingroup app_files
  */
 
@@ -11,6 +10,7 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -39,7 +39,6 @@
 #include "indiDriver.hpp"
 #include "indiMacros.hpp"
 #include "indiUtils.hpp"
-#include "resurrectee.hpp"
 
 using namespace mx::app;
 
@@ -83,7 +82,10 @@ namespace XWCTEST_NAMESPACE
  * Through various optional CRTP base classes, many different standard functionalities can be included.
  * The following figure illustrates the facilities provided by a typical app.
  *
- * \image html xwcapp.png "Block diagram of a typical XWCApp. Note that ImageStreamIO (ISIO) is not included by default, but there are several ways to interface with 'image streams' provided in XWCTk.  Many different hardware device interfaces are similarly provided."
+ * \image html xwcapp.png "Block diagram of a typical XWCApp."
+ *
+ * Note that ImageStreamIO (ISIO) is not included by default, but there are several ways to interface with 'image
+ * streams' provided in XWCTk.  Many different hardware device interfaces are similarly provided.
  *
  * The following figure illustrates the logic of the XWCApp finite state machine (FSM).
  *
@@ -93,15 +95,22 @@ namespace XWCTEST_NAMESPACE
  * Many XWCApps can be connected across many computers.  Inter-process communication can be conducted with
  * INDI or ISIO.
  *
- * \image html xwcapps_connections.png "Connecting XWCApps across several machines, controlling various hardware" width=1200
+ * \image html xwcapps_connections.png "XWCApp network connections." width=1200
  *
- * XWCApps are designed to be part of control loops. In the following diagram a camera at the focal plane of a coronagraph
- * is used as the wavefront sensor.  An XWCApp reads out the images and publishes them to shared memory with ISIO.
- * Loop process, which may themselves be XWCApps or, e.g., CACAO processes, perform loop calculations.
- * Finally, the deformable mirror controller sends the resultant command to the hardware device.
+ * XWCApps are designed to be part of control loops. In the following diagram a camera at the focal plane of a
+ * coronagraph is used as the wavefront sensor.  An XWCApp reads out the images and publishes them to shared memory with
+ * ISIO. Loop process, which may themselves be XWCApps or, e.g., CACAO processes, perform loop calculations. Finally,
+ * the deformable mirror controller sends the resultant command to the hardware device.
  *
  * \image html xwcapp_loops.png "XWCApps controlling hardware in a control loop." width=1200
-*/
+ */
+
+/** \page page_app_docs Adding an Application
+ *
+ * \subpage page_module_appadd
+ *
+ *
+ */
 
 /// The base-class for XWCTk applications.
 /**
@@ -275,7 +284,6 @@ class MagAOXApp : public application
      * - signal handling installation by setSigTermHandler()
      * - appStartup() is called
      * - INDI communications started by startINDI()
-     * - Resurrectee started by startResurrectee()
      * - power state is checked, pausing if unknown (if being managed)
      *
      * Errors in the above steps will cause a process exit.
@@ -403,9 +411,6 @@ class MagAOXApp : public application
                          void *ucont        ///< [in] ignored by MagAOXApp
     );
 
-    std::string m_indiserver_ctrl_fifo{
-        "" }; ///< INDI server control FIFO for starting and stopping comms with INDI drivers
-
     ///@} -- Signal Handling
 
     /** \name Privilege Management
@@ -438,7 +443,9 @@ class MagAOXApp : public application
         void elevate()
         {
             if( m_elevated )
+            {
                 return;
+            }
 
             m_app->setEuidCalled();
             m_elevated = true;
@@ -447,7 +454,9 @@ class MagAOXApp : public application
         void restore()
         {
             if( !m_elevated )
+            {
                 return;
+            }
 
             m_app->setEuidReal();
             m_elevated = false;
@@ -495,18 +504,6 @@ class MagAOXApp : public application
 
     pid_t m_pid{ 0 }; ///< This process's PID
 
-    /// Attempt to create status directory for PID file
-
-    /** call mkdir("/opt/MagAOX/sys/<m_configName>/") with appropriate permissions and ownership
-     *
-     * Called by lockPID() below; also called when --mkfifo-hexbeat is command-line argument
-     *
-     * \returns 0 on success.
-     * \returns -1 on any error
-     */
-
-    int mkStatusDir();
-
     /// Attempt to lock the PID by writing it to a file. Fails if a process is already running with the same config
     /// name.
     /** First checks the PID file for an existing PID.  If found, interrogates /proc to determine if that process is
@@ -551,8 +548,11 @@ class MagAOXApp : public application
       * where `impl` is the derived class, and `mThreadStart` and `myThreadExec` are members
       * of `impl`.
       *
-      * \returns 0 on success
-      * \returns -1 on error
+      * A scheduler-policy failure is logged using the returned pthread error code. The worker still starts
+      * with its inherited scheduling policy, preserving the existing startup behavior.
+      *
+      * \returns 0 when thread initialization completes, even if setting the requested scheduler failed.
+      * \returns -1 on a thread, PID or cpuset initialization error.
       */
     template <class thisPtr, class Function>
     int threadStart( std::thread &thrd,           /**< [out] The thread object to start executing */
@@ -663,14 +663,12 @@ class MagAOXApp : public application
     /// Mutex for locking INDI communications.
     std::mutex m_indiMutex;
 
-    /// The resurrectee wrapper. //TBD: Constructed and initialized by execute
-    resurrectee<MagAOXApp> *m_resurrectee{ nullptr };
-
-    /// A wrapper for the INDI server ctrl FIFO name; used by m_indiDriver
-    const std::string &indiserver_ctrl_fifo() const
-    {
-        return m_indiserver_ctrl_fifo;
-    }
+    /// Mutex for locking INDI callback maps and per-entry callback state.
+    /** Lock ordering policy:
+      * 1) Prefer never holding both m_indiMutex and m_indiCallBackMutex at the same time.
+      * 2) If both are required in future code, always acquire m_indiMutex before m_indiCallBackMutex.
+      */
+    std::mutex m_indiCallBackMutex;
 
   protected:
     /// Structure to hold the call-back details for handling INDI communications.
@@ -682,6 +680,16 @@ class MagAOXApp : public application
 
         bool m_defReceived{ false }; /**< Flag indicating that a DefProperty has been received
                                           after a GetProperty.*/
+
+        uint32_t m_retryCount{ 0 }; ///< Number of GetProperties retries sent while waiting for a matching Def/Set.
+
+        std::chrono::steady_clock::duration m_retryDelay{
+            std::chrono::steady_clock::duration::zero() }; ///< Current retry delay for this unresolved subscription.
+
+        std::chrono::steady_clock::time_point m_nextRetry{
+            std::chrono::steady_clock::time_point::min() }; ///< Earliest instant when the next retry may be sent.
+
+        bool m_missingLogged{ false }; ///< Tracks whether a long-unresolved notice has already been logged.
     };
 
   public:
@@ -715,8 +723,10 @@ class MagAOXApp : public application
     /// Full path name of the INDI driver output FIFO.
     std::string m_driverOutName;
 
-    /// Full path name of the resurrector/resurrectee FIFO.
-    std::string m_resurrecteeFifoName;
+    /// Full path name of the INDI driver control FIFO.
+    /** This is currently only used to signal restarts.
+     */
+    std::string m_driverCtrlName;
 
   public:
     /// Create a standard R/W INDI Text property with target and current elements.
@@ -916,10 +926,11 @@ class MagAOXApp : public application
     );
 
     /// Register an INDI property which is monitored for updates from others.
-    /**
+    /** An empty device or property name is rejected.  Neither can match a received property, and indiserver would
+     * fan a getProperties without a device out to every device, each of which replies with all of its properties.
      *
      * \returns 0 on success.
-     * \returns -1 on error.
+     * \returns -1 on error, including an empty device or property name.
      *
      */
     int registerIndiPropertySet(
@@ -928,6 +939,21 @@ class MagAOXApp : public application
         const std::string &propName,                   ///< [in] the name of the property
         int ( * )( void *, const pcf::IndiProperty & ) ///< [in] the callback for processing the property change
     );
+
+    /// Reset retry tracking for a monitored INDI Set-property subscription.
+    void resetIndiSetPropertyRetry( indiCallBack &callBack /**< [in/out] the subscription retry state to reset */ );
+
+    /// Determine whether an unresolved Set-property subscription should be requested now.
+    bool indiSetPropertyShouldRequest(
+        const indiCallBack &callBack, /**< [in] the subscription retry state to evaluate */
+        bool all, /**< [in] if true, force an immediate refresh regardless of retry timing */
+        const std::chrono::steady_clock::time_point &now /**< [in] the current monotonic time for scheduling */
+    ) const;
+
+    /// Update retry tracking after sending a GetProperties request for a monitored Set-property.
+    void noteIndiSetPropertyRequested( indiCallBack &callBack, /**< [in/out] the subscription retry state to update */
+                                       const std::chrono::steady_clock::time_point &now /**< [in] the current monotonic
+                                                                                             time for scheduling */ );
 
   protected:
     /// Create the INDI FIFOs
@@ -942,20 +968,6 @@ class MagAOXApp : public application
      * \returns -1 on error.  This is fatal.
      */
     int startINDI();
-
-    /// Create the resurrectee FIFOs
-    /**
-     * \returns 0 on success
-     * \returns -1 on error.  This is fatal.
-     */
-    int createResurrecteeFIFO();
-
-    /// Start the resurrectee communications
-    /**
-     * \returns 0 on success
-     * \returns -1 on error.  This is fatal.
-     */
-    int startResurrectee();
 
   public:
     void sendGetPropertySetList( bool all = false );
@@ -1146,6 +1158,50 @@ class MagAOXApp : public application
     int newCallBack_clearFSMAlert( const pcf::IndiProperty &ipRecv /**< [in] the INDI property sent with
                                                                              the new property request.*/ );
 
+    /// Indi property to request rotation of the process log file. The new file is created with the next log entry.
+    pcf::IndiProperty m_indiP_rotateLogs;
+
+    /// The static callback function to be registered for requesting log file rotation
+    /**
+     * \returns 0 on success.
+     * \returns -1 on error.
+     */
+    static int st_newCallBack_rotateLogs( void *app,                      /**< [in] a pointer to this, will be
+                                                                                    static_cast-ed to MagAOXApp. */
+                                          const pcf::IndiProperty &ipRecv /**< [in] the INDI property sent with
+                                                                                    the new property request. */
+    );
+
+    /// The callback called by the static version, to actually process the log rotation request.
+    /**
+     * \returns 0 on success.
+     * \returns -1 on error.
+     */
+    int newCallBack_rotateLogs( const pcf::IndiProperty &ipRecv /**< [in] the INDI property sent with
+                                                                          the new property request.*/ );
+
+    /// indi Property to report and update the process log file time interval, in minutes.
+    pcf::IndiProperty m_indiP_maxLogTime;
+
+    /// The static callback function to be registered for setting the log file time interval
+    /**
+     * \returns 0 on success.
+     * \returns -1 on error.
+     */
+    static int st_newCallBack_maxLogTime( void *app,                      /**< [in] a pointer to this, will be
+                                                                                    static_cast-ed to MagAOXApp. */
+                                          const pcf::IndiProperty &ipRecv /**< [in] the INDI property sent with
+                                                                                    the new property request. */
+    );
+
+    /// The callback called by the static version, to actually process the log interval change.
+    /**
+     * \returns 0 on success.
+     * \returns -1 on error.
+     */
+    int newCallBack_maxLogTime( const pcf::IndiProperty &ipRecv /**< [in] the INDI property sent with
+                                                                          the new property request.*/ );
+
     ///@} --INDI Interface
 
     /** \name Power Management
@@ -1171,7 +1227,7 @@ class MagAOXApp : public application
     std::string m_powerElement{ "state" }; ///< The INDI element name to monitor for this device's power state.
     std::string m_powerTargetElement{ "target" }; ///< The INDI element name to monitor for this device's power state.
 
-    unsigned long m_powerOnWait{ 0 }; ///< Time in sec to wait for device to boot after power on.
+    unsigned long m_powerOnWait{ 55 }; ///< Default time in sec to wait for device to boot after power on.
 
     /* Power on waiting counter . . . */
     int m_powerOnCounter{ -1 }; ///< Counts numer of loops after power on, implements delay for device bootup.  If -1,
@@ -1301,11 +1357,11 @@ class MagAOXApp : public application
      */
     std::string driverOutName();
 
-    /// Get the resurrectee FIFO file name
+    /// Get the INDI control FIFO file name
     /**
-     * \returns the current value of m_resurrecteeFifoName
+     * \returns the current value of m_driverCtrlName
      */
-    std::string resurrecteeFifoName();
+    std::string driverCtrlName();
 
     ///@} --Member Accessors
 };
@@ -1453,31 +1509,6 @@ void MagAOXApp<_useINDI>::setDefaults( int argc,
     config.parseCommandLine( argc, argv, "name" );
     config( m_configName, "name" );
 
-    // Special case check for --mkfifo-hexbeat
-    config.add("mkfifo-hexbeat", "", "mkfifo-hexbeat", argType::None
-              , "", "", false, "bool"
-              , "Create Hexbeat FIFO via mkfifo(2) and exit"
-              );
-
-    for (auto pparg = argv+1; pparg < (argv+argc); ++pparg)
-    {
-        if(::strcmp(*pparg, "--mkfifo-hexbeat")) { continue; }
-        std::cerr
-        << "Creating Hexbeat FIFO ["
-        << m_configName
-        << ".hb], status directory, and exiting ..."
-        << std::endl;
-        if ( createResurrecteeFIFO() ) { exit( -1 ); };
-        std::cerr
-        << "Hexbeat FIFO either already existed or was created successfully"
-        << std::endl;
-        if( mkStatusDir() ) { exit( -1 ); };
-        std::cerr
-        << "Status directory either already existed or was created successfully"
-        << std::endl;
-        exit( 0 );
-    }
-
     if( m_configName == "" )
     {
         m_configName = mx::ioutils::pathStem( invokedName );
@@ -1504,7 +1535,20 @@ void MagAOXApp<_useINDI>::setDefaults( int argc,
     createStandardIndiRequestSw( m_indiP_clearFSMAlert, "fsm_clear_alert", "Clear FSM Alert", "FSM" );
     if( registerIndiPropertyNew( m_indiP_clearFSMAlert, st_newCallBack_clearFSMAlert ) < 0 )
     {
-        log<software_error>( { __FILE__, __LINE__, "failed to register new fsm_alert property" } );
+        log<software_error>( { __FILE__, __LINE__, "Failed to register new fsm_alert property" } );
+    }
+
+    createStandardIndiRequestSw( m_indiP_rotateLogs, "logs_rotate", "New Log File", "Logging" );
+    if( registerIndiPropertyNew( m_indiP_rotateLogs, st_newCallBack_rotateLogs ) < 0 )
+    {
+        log<software_error>( { __FILE__, __LINE__, "Failed to register new logs_rotate property" } );
+    }
+
+    createStandardIndiNumber<unsigned>(
+        m_indiP_maxLogTime, "logs_maxtime", 0, MAGAOX_max_maxLogTime, 1, "", "Max Log Interval [minutes]", "Logging" );
+    if( registerIndiPropertyNew( m_indiP_maxLogTime, st_newCallBack_maxLogTime ) < 0 )
+    {
+        log<software_error>( { __FILE__, __LINE__, "Failed to register new logs_maxtime property" } );
     }
 
     return;
@@ -1541,21 +1585,8 @@ void MagAOXApp<_useINDI>::setupBasicConfig() // virtual
         "ignore_git", "", "ignore-git", argType::True, "", "", false, "bool", "set to true to ignore git "
         "status to prevent the fsm_alert" );
 
-    config.add( "indiserver_ctrl_fifo",
-                "",
-                "indiserver-ctrl-fifo",
-                argType::Required,
-                "",
-                "indiserver_ctrl_fifo",
-                false,
-                "string",
-                "INDI drivers can send [start /opt/MagAOX/drivers/fifos/indi-driver-name] messages to this INDI server"
-                " ctrl FIFO ( typically [/opt/MagAOX/drivers/fifos/indiserver.ctrl] ) on startup; the value should"
-                " match that of [indiserver.f] in /.../is*.conf" );
     // Logger Stuff
     m_log.setupConfig( config );
-    // Resurrectee configuration setup - static
-    resurrectee<MagAOXApp>::_setupConfig( config );
 
     if( m_powerMgtEnabled )
     {
@@ -1627,14 +1658,6 @@ void MagAOXApp<_useINDI>::loadBasicConfig() // virtual
     bool ig{ false };
     config( ig, "ignore_git" );
 
-    {
-    //--------- Check for, and ignore, mkfifo-hexbeat --------//
-    bool mh{ false };
-    config( mh, "mkfifo-hexbeat" );
-    }
-
-    config( m_indiserver_ctrl_fifo, "indiserver_ctrl_fifo" );
-
     if( !ig && m_gitAlert )
     {
         m_stateAlert = true;
@@ -1648,10 +1671,21 @@ void MagAOXApp<_useINDI>::loadBasicConfig() // virtual
 
     //---------- Setup the logger ----------//
     m_log.logName( m_configName );
-    m_log.loadConfig( config );
+    // An invalid setting is not applied and the default is used instead
+    std::string logConfigErr;
+    if( m_log.loadConfig( config, &logConfigErr ) < 0 )
+    {
+        log<software_error>( { __FILE__, __LINE__, logConfigErr } );
+    }
 
-    //-- Configure the resurrectee - static --//
-    resurrectee<MagAOXApp>::_loadConfig( config );
+    // Set the INDI property to the configured interval.
+    // The elements are created by setDefaults, which is not called in all contexts (e.g. unit tests),
+    // so check before assigning.
+    if( m_indiP_maxLogTime.find( "current" ) && m_indiP_maxLogTime.find( "target" ) )
+    {
+        m_indiP_maxLogTime["current"] = m_log.maxLogTime();
+        m_indiP_maxLogTime["target"]  = m_log.maxLogTime();
+    }
 
     //--------- Loop Pause Time --------//
     config( m_loopPause, "loopPause" );
@@ -1668,8 +1702,12 @@ void MagAOXApp<_useINDI>::loadBasicConfig() // virtual
         {
             log<text_log>( "enabling power management: " + m_powerDevice + "." + m_powerChannel + "." + m_powerElement +
                            "/" + m_powerTargetElement );
+
             if( registerIndiPropertySet(
-                    m_indiP_powerChannel, m_powerDevice, m_powerChannel, INDI_SETCALLBACK( m_indiP_powerChannel ) ) <
+                    m_indiP_powerChannel,
+                    m_powerDevice,
+                    m_powerChannel,
+                    INDI_SETCALLBACK( m_indiP_powerChannel ) ) <
                 0 )
             {
                 log<software_error>( { __FILE__, __LINE__, "failed to register set property" } );
@@ -1866,17 +1904,6 @@ int MagAOXApp<_useINDI>::execute() // virtual
         }
     }
 
-    //====Begin Resurrectee
-    if( m_shutdown == 0 ) // if we're not already dead, that is
-    {
-        if( startResurrectee() < 0 )
-        {
-            state( stateCodes::FAILURE );
-            return -1;
-        }
-    }
-
-
     /* ***************************** */
     /*         appStartup()          */
     /* ***************************** */
@@ -2058,7 +2085,6 @@ int MagAOXApp<_useINDI>::execute() // virtual
 
         /** \todo Need a heartbeat update here.
          */
-        m_resurrectee->execute();
 
         if( m_useINDI )
         {
@@ -2136,7 +2162,7 @@ template <bool _useINDI>
 template <typename logT, int retval>
 int MagAOXApp<_useINDI>::log( logPrioT level )
 {
-    m_log.template log<logT>( level );
+    m_log.template log<logT>( typename logT::messageT(), level );
     return retval;
 }
 
@@ -2145,8 +2171,8 @@ void MagAOXApp<_useINDI>::logMessage( bufferPtrT &b )
 {
     if( logHeader::logLevel( b ) <= logPrio::LOG_NOTICE )
     {
-        logPluginStdFormat( std::cerr, b );
-        std::cerr << "\n";
+        logStdFormat( std::cerr, b );
+        std::cerr << '\n';
     }
 
     if( logHeader::logLevel( b ) < logPrio::LOG_ERROR )
@@ -2160,7 +2186,7 @@ void MagAOXApp<_useINDI>::logMessage( bufferPtrT &b )
         msg.setDevice( m_configName );
 
         std::stringstream logstdf;
-        logPluginMinFormat( logstdf, b );
+        logMinStdFormat( logstdf, b );
 
         msg.setMessage( logstdf.str() );
 
@@ -2178,8 +2204,7 @@ void MagAOXApp<_useINDI>::logMessage( bufferPtrT &b )
         }
         catch( const std::exception &e )
         {
-            log<software_error>(
-                { __FILE__, __LINE__, std::string( "exception caught from sendMessage: " ) + e.what() } );
+            log<software_error>( { std::string( "exception caught from sendMessage: " ) + e.what() } );
         }
     }
 }
@@ -2270,12 +2295,6 @@ void MagAOXApp<_useINDI>::_handlerSigTerm( int signum, siginfo_t *siginf, void *
     m_self->handlerSigTerm( signum, siginf, ucont );
 }
 
-static std::string sigabbrev( int sig )
-{
-    char *p = (char *)sigabbrev_np( sig );
-    return std::string( "SIG" ) + ( p ? p : "<unknown>" );
-}
-
 template <bool _useINDI>
 void MagAOXApp<_useINDI>::handlerSigTerm( int        signum,
                                           siginfo_t *siginf __attribute__( ( unused ) ),
@@ -2284,7 +2303,6 @@ void MagAOXApp<_useINDI>::handlerSigTerm( int        signum,
     m_shutdown = 1;
 
     std::string signame;
-#if 0
     switch( signum )
     {
     case SIGTERM:
@@ -2299,8 +2317,6 @@ void MagAOXApp<_useINDI>::handlerSigTerm( int        signum,
     default:
         signame = "OTHER";
     }
-#endif // 0
-    signame += sigabbrev( signum );
 
     std::string logss = "Caught signal ";
     logss += signame;
@@ -2319,10 +2335,7 @@ int MagAOXApp<_useINDI>::setEuidCalled()
     errno = 0;
     if( sys::th_seteuid( m_euidCalled ) < 0 )
     {
-        log<software_error>( { __FILE__,
-                               __LINE__,
-                               errno,
-                               0,
+        log<software_error>( { errno,
                                std::format( "Setting effective user id to "
                                             "euidCalled ({}) failed.  "
                                             "Errno says: {}",
@@ -2340,10 +2353,7 @@ int MagAOXApp<_useINDI>::setEuidReal()
     errno = 0;
     if( sys::th_seteuid( m_euidReal ) < 0 )
     {
-        log<software_error>( { __FILE__,
-                               __LINE__,
-                               errno,
-                               0,
+        log<software_error>( { errno,
                                std::format( "Setting effective user id to "
                                             "euidReal ({}) failed.  "
                                             "Errno says: {}",
@@ -2357,11 +2367,11 @@ int MagAOXApp<_useINDI>::setEuidReal()
 }
 
 template <bool _useINDI>
-int MagAOXApp<_useINDI>::mkStatusDir()
+int MagAOXApp<_useINDI>::lockPID()
 {
+    m_pid = getpid();
+
     std::string statusDir = m_sysPath;
-    statusDir += "/";
-    statusDir += m_configName;
 
     // Get the maximum privileges available
     elevatedPrivileges elPriv( this );
@@ -2383,20 +2393,7 @@ int MagAOXApp<_useINDI>::mkStatusDir()
                                                      strerror( errno ) } );
         }
     }
-    return 0;
-}
 
-template <bool _useINDI>
-int MagAOXApp<_useINDI>::lockPID()
-{
-    if (mkStatusDir()) { return -1; }
-
-    m_pid = getpid();
-
-    // Get the maximum privileges available
-    elevatedPrivileges elPriv( this );
-
-    std::string statusDir = m_sysPath;
     statusDir += "/";
     statusDir += m_configName;
 
@@ -2574,9 +2571,14 @@ int MagAOXApp<_useINDI>::threadStart( std::thread &thrd,
     // Now set the RT priority.
 
     if( thrdPrio < 0 )
+    {
         thrdPrio = 0;
+    }
+
     if( thrdPrio > 99 )
+    {
         thrdPrio = 99;
+    }
 
     sched_param sp;
     sp.sched_priority = thrdPrio;
@@ -2587,21 +2589,23 @@ int MagAOXApp<_useINDI>::threadStart( std::thread &thrd,
         // Get the maximum privileges available
         elevatedPrivileges elPriv( this );
 
-        // We set return value based on result from sched_setscheduler
-        // But we make sure to restore privileges no matter what happens.
-        errno = 0;
+        // pthread_setschedparam returns its error code directly; privilege restoration may change errno.
         if( thrdPrio > 0 )
+        {
             rv = pthread_setschedparam( thrd.native_handle(), MAGAOX_RT_SCHED_POLICY, &sp );
+        }
         else
+        {
             rv = pthread_setschedparam( thrd.native_handle(), SCHED_OTHER, &sp );
+        }
     }
 
-    if( rv < 0 )
+    if( rv != 0 )
     {
         log<software_error>(
             { __FILE__,
               __LINE__,
-              errno,
+              rv,
               "Setting " + thrdName + " thread scheduler priority to " + std::to_string( thrdPrio ) + " failed." } );
     }
     else
@@ -2616,7 +2620,9 @@ int MagAOXApp<_useINDI>::threadStart( std::thread &thrd,
         {
             mx::sys::milliSleep( 100 );
             if( tpid != 0 )
+            {
                 break;
+            }
         }
     }
 
@@ -3071,6 +3077,7 @@ int MagAOXApp<_useINDI>::registerIndiPropertyReadOnly( pcf::IndiProperty &prop )
 
     try
     {
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
         callBackInsertResult result = m_indiNewCallBacks.insert( callBackValueType( prop.createUniqueKey(), { &prop, nullptr } ) );
 
         if( !result.second )
@@ -3112,6 +3119,7 @@ int MagAOXApp<_useINDI>::registerIndiPropertyReadOnly( pcf::IndiProperty &prop,
         prop.setPerm( propPerm );
         prop.setState( propState );
 
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
         callBackInsertResult result = m_indiNewCallBacks.insert( callBackValueType( propName, { &prop, nullptr } ) );
 
         if( !result.second )
@@ -3142,6 +3150,7 @@ int MagAOXApp<_useINDI>::registerIndiPropertyNew( pcf::IndiProperty &prop,
 
     try
     {
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
         callBackInsertResult result =
             m_indiNewCallBacks.insert( callBackValueType( prop.createUniqueKey(), { &prop, callBack } ) );
 
@@ -3216,12 +3225,22 @@ int MagAOXApp<_useINDI>::registerIndiPropertySet( pcf::IndiProperty &prop,
         return 0;
     }
 
+    if( devName.empty() || propName.empty() )
+    {
+        return log<software_error, -1>( { __FILE__,
+                                           __LINE__,
+                                           "refusing INDI set-property subscription with an empty device or property "
+                                           "name: '" +
+                                               devName + "." + propName + "'" } );
+    }
+
     try
     {
         prop = pcf::IndiProperty();
         prop.setDevice( devName );
         prop.setName( propName );
 
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
         callBackInsertResult result = m_indiSetCallBacks.insert( callBackValueType( prop.createUniqueKey(), { &prop, callBack } ) );
 
         if( !result.second )
@@ -3243,6 +3262,62 @@ int MagAOXApp<_useINDI>::registerIndiPropertySet( pcf::IndiProperty &prop,
 }
 
 template <bool _useINDI>
+inline void MagAOXApp<_useINDI>::resetIndiSetPropertyRetry( indiCallBack &callBack )
+{
+    callBack.m_retryCount   = 0;
+    callBack.m_retryDelay   = std::chrono::steady_clock::duration::zero();
+    callBack.m_nextRetry    = std::chrono::steady_clock::time_point::min();
+    callBack.m_missingLogged = false;
+}
+
+template <bool _useINDI>
+inline bool MagAOXApp<_useINDI>::indiSetPropertyShouldRequest( const indiCallBack &callBack,
+                                                               bool all,
+                                                               const std::chrono::steady_clock::time_point &now ) const
+{
+    if( all )
+    {
+        return true;
+    }
+
+    if( callBack.m_defReceived )
+    {
+        return false;
+    }
+
+    return callBack.m_nextRetry == std::chrono::steady_clock::time_point::min() || now >= callBack.m_nextRetry;
+}
+
+template <bool _useINDI>
+inline void MagAOXApp<_useINDI>::noteIndiSetPropertyRequested( indiCallBack &callBack,
+                                                               const std::chrono::steady_clock::time_point &now )
+{
+    using namespace std::chrono;
+    constexpr seconds retryInitialDelay{ 1 };
+    constexpr seconds retryMaxDelay{ 60 };
+
+    if( callBack.m_retryDelay <= steady_clock::duration::zero() )
+    {
+        callBack.m_retryDelay = retryInitialDelay;
+    }
+    else
+    {
+        callBack.m_retryDelay = std::min( callBack.m_retryDelay * 2, steady_clock::duration( retryMaxDelay ) );
+    }
+
+    ++callBack.m_retryCount;
+    callBack.m_nextRetry = now + callBack.m_retryDelay;
+
+    if( callBack.m_retryDelay >= steady_clock::duration( retryMaxDelay ) && !callBack.m_missingLogged &&
+        callBack.property != nullptr )
+    {
+        log<text_log>( "INDI property still unresolved after retry backoff: " + callBack.property->createUniqueKey(),
+                       logPrio::LOG_NOTICE );
+        callBack.m_missingLogged = true;
+    }
+}
+
+template <bool _useINDI>
 int MagAOXApp<_useINDI>::createINDIFIFOS()
 {
     if( !m_useINDI )
@@ -3257,6 +3332,7 @@ int MagAOXApp<_useINDI>::createINDIFIFOS()
 
     m_driverInName = driverFIFOPath + "/" + configName() + ".in";
     m_driverOutName = driverFIFOPath + "/" + configName() + ".out";
+    m_driverCtrlName = driverFIFOPath + "/" + configName() + ".ctrl";
 
     // Get max permissions
     elevatedPrivileges elPriv( this );
@@ -3278,6 +3354,19 @@ int MagAOXApp<_useINDI>::createINDIFIFOS()
 
     errno = 0;
     if( mkfifo( m_driverOutName.c_str(), S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP ) != 0 )
+    {
+        if( errno != EEXIST )
+        {
+            umask( prev );
+            // euidReal();
+            log<software_critical>( { __FILE__, __LINE__, errno, 0, "mkfifo failed" } );
+            log<text_log>( "Failed to create ouput FIFO.", logPrio::LOG_CRITICAL );
+            return -1;
+        }
+    }
+
+    errno = 0;
+    if( mkfifo( m_driverCtrlName.c_str(), S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP ) != 0 )
     {
         if( errno != EEXIST )
         {
@@ -3352,151 +3441,87 @@ int MagAOXApp<_useINDI>::startINDI()
 }
 
 template <bool _useINDI>
-int MagAOXApp<_useINDI>::createResurrecteeFIFO()
-{
-    ///Need non-empty drivername
-    if ( m_configName.empty() ) { return -1; }
-
-    ///\todo make driver FIFO path full configurable.
-    std::string driverFIFOPath = MAGAOX_path;
-    driverFIFOPath += "/";
-    driverFIFOPath += MAGAOX_driverFIFORelPath;
-
-    m_resurrecteeFifoName = driverFIFOPath + "/" + configName() + ".hb";
-
-    // Get max permissions
-    elevatedPrivileges elPriv( this );
-
-    mode_t prev = umask( 0 );
-
-    errno = 0;
-    if( mkfifo( m_resurrecteeFifoName.c_str(), S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP ) != 0 )
-    {
-        if( errno != EEXIST )
-        {
-            umask( prev );
-            // euidReal();
-            log<software_critical>( { __FILE__, __LINE__, errno, 0, "mkfifo failed" } );
-            log<text_log>( "Failed to create resurrector/resurrectee FIFO.", logPrio::LOG_CRITICAL );
-            return -1;
-        }
-    }
-
-    umask( prev );
-    // euidReal();
-    return 0;
-}
-
-template <bool _useINDI>
-int MagAOXApp<_useINDI>::startResurrectee()
-{
-
-    //===== Create the FIFOs for INDI communications ====
-    if( createResurrecteeFIFO() < 0 )
-    {
-        return -1;
-    }
-
-    //======= Instantiate the resurrectee
-    try
-    {
-        if( m_resurrectee != nullptr )
-        {
-            delete m_resurrectee;
-            m_resurrectee = nullptr;
-        }
-
-        m_resurrectee = new resurrectee<MagAOXApp>( this, _handlerSigTerm );
-    }
-    catch( ... )
-    {
-        log<software_critical>( { __FILE__, __LINE__, 0, 0, "Resurrectee construction exception." } );
-        return -1;
-    }
-
-    // Check for resurrectee failure
-    if( m_resurrectee == nullptr )
-    {
-        log<software_critical>( { __FILE__, __LINE__, 0, 0, "Resurrectee construction failed." } );
-        return -1;
-    }
-
-    // Check for resurrectee to open the FIFOs
-    if( m_resurrectee->good() == false )
-    {
-        log<software_critical>( { __FILE__, __LINE__, 0, 0, "Resurrectee failed to open FIFOs." } );
-        delete m_resurrectee;
-        m_resurrectee = nullptr;
-        return -1;
-    }
-
-    // Send a hexbeat using 2nd* time offset if that offset was configured
-    // *** Hexbeat sent only if 2nd vector element is present and positive
-    // * m_resurrectee->m_time_offset[1]
-    m_resurrectee->execute_1();
-
-    return 0;
-}
-
-template <bool _useINDI>
-std::string MagAOXApp<_useINDI>::resurrecteeFifoName()
-{
-    return m_resurrecteeFifoName;
-}
-
-template <bool _useINDI>
 void MagAOXApp<_useINDI>::sendGetPropertySetList( bool all )
 {
-    // Unless forced by all, we only do anything if allDefs are not received yet
-    if( !all && m_allDefsReceived )
-    {
-        return;
-    }
+    std::vector<pcf::IndiProperty *> propsToGet;
 
-    callBackIterator it = m_indiSetCallBacks.begin();
+    auto now = std::chrono::steady_clock::now();
 
-    int nowFalse = 0;
-    while( it != m_indiSetCallBacks.end() )
-    {
-        if( all || it->second.m_defReceived == false )
+    int unresolvedCount = 0;
+
+    { //mutex scope
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
+
+        // Unless forced by all, we only do anything if allDefs are not received yet
+        if( !all && m_allDefsReceived )
         {
-            if( it->second.property )
+            return;
+        }
+
+        callBackIterator it = m_indiSetCallBacks.begin();
+
+        while( it != m_indiSetCallBacks.end() )
+        {
+            if( all )
             {
-                if(it->first != it->second.property->createUniqueKey())
+                if( it->second.property )
                 {
-                     std::cerr << it->first << " bad device\n";
-                     it->second.m_defReceived = true;
-                     ++it;
-                    continue;
+                    if( it->first != it->second.property->createUniqueKey() )
+                    {
+                        it->second.m_defReceived = true;
+                        resetIndiSetPropertyRetry( it->second );
+                         ++it;
+                        continue;
+                    }
+
+                    propsToGet.push_back( it->second.property );
                 }
 
-                try
+                it->second.m_defReceived = false;
+                resetIndiSetPropertyRetry( it->second );
+                ++unresolvedCount;
+            }
+            else if( it->second.m_defReceived == false )
+            {
+                ++unresolvedCount;
+
+                if( it->second.property )
                 {
-                    m_indiDriver->sendGetProperties( *( it->second.property ) );
-                }
-                catch( const std::exception &e )
-                {
-                    log<software_error>( { __FILE__,
-                                           __LINE__,
-                                           "exception caught from sendGetProperties for " +
-                                               it->second.property->getName() + ": " + e.what() } );
+                    if( it->first != it->second.property->createUniqueKey() )
+                    {
+                        it->second.m_defReceived = true;
+                        resetIndiSetPropertyRetry( it->second );
+                        --unresolvedCount;
+                        ++it;
+                        continue;
+                    }
+
+                    if( indiSetPropertyShouldRequest( it->second, false, now ) )
+                    {
+                        propsToGet.push_back( it->second.property );
+                        noteIndiSetPropertyRequested( it->second, now );
+                    }
                 }
             }
 
-            it->second.m_defReceived = false;
-            ++nowFalse;
+            ++it;
         }
-        ++it;
-    }
 
-    if( nowFalse != 0 )
-    {
-        m_allDefsReceived = false;
-    }
+        m_allDefsReceived = ( unresolvedCount == 0 );
+    } //mutex scope
 
-    if( nowFalse == 0 )
+    for( auto * prop : propsToGet )
     {
-        m_allDefsReceived = true;
+        try
+        {
+            m_indiDriver->sendGetProperties( *prop );
+        }
+        catch( const std::exception &e )
+        {
+            log<software_error>( { __FILE__,
+                                   __LINE__,
+                                   "exception caught from sendGetProperties for " + prop->getName() + ": " + e.what() } );
+        }
     }
 }
 
@@ -3528,25 +3553,34 @@ void MagAOXApp<_useINDI>::handleGetProperties( const pcf::IndiProperty &ipRecv )
     // Send all properties if requested.
     if( !ipRecv.hasValidName() )
     {
-        callBackIterator it = m_indiNewCallBacks.begin();
+        std::vector<pcf::IndiProperty *> propsToSend;
 
-        while( it != m_indiNewCallBacks.end() )
-        {
-            if( it->second.property )
+        { //mutex scope
+            std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
+            callBackIterator             it = m_indiNewCallBacks.begin();
+
+            while( it != m_indiNewCallBacks.end() )
             {
-                try
+                if( it->second.property )
                 {
-                    m_indiDriver->sendDefProperty( *( it->second.property ) );
+                    propsToSend.push_back( it->second.property );
                 }
-                catch( const std::exception &e )
-                {
-                    log<software_error>( { __FILE__,
-                                           __LINE__,
-                                           "exception caught from sendDefProperty for " +
-                                               it->second.property->getName() + ": " + e.what() } );
-                }
+                ++it;
             }
-            ++it;
+        } //mutex scope
+
+        for( auto * prop : propsToSend )
+        {
+            try
+            {
+                m_indiDriver->sendDefProperty( *prop );
+            }
+            catch( const std::exception &e )
+            {
+                log<software_error>( { __FILE__,
+                                       __LINE__,
+                                       "exception caught from sendDefProperty for " + prop->getName() + ": " + e.what() } );
+            }
         }
 
         // This is a possible INDI server restart, so we re-register for all notifications.
@@ -3555,26 +3589,30 @@ void MagAOXApp<_useINDI>::handleGetProperties( const pcf::IndiProperty &ipRecv )
         return;
     }
 
-    // Check if we actually have this.
-    if( m_indiNewCallBacks.count( ipRecv.createUniqueKey() ) == 0 )
+    pcf::IndiProperty * prop = nullptr;
     {
-        return;
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
+        auto                        it = m_indiNewCallBacks.find( ipRecv.createUniqueKey() );
+        if( it == m_indiNewCallBacks.end() )
+        {
+            return;
+        }
+
+        prop = it->second.property;
     }
 
     // Otherwise send just the requested property, if property is not null
-    if( m_indiNewCallBacks[ipRecv.createUniqueKey()].property )
+    if( prop )
     {
         try
         {
-            m_indiDriver->sendDefProperty( *( m_indiNewCallBacks[ipRecv.createUniqueKey()].property ) );
+            m_indiDriver->sendDefProperty( *prop );
         }
         catch( const std::exception &e )
         {
             log<software_error>( { __FILE__,
                                    __LINE__,
-                                   "exception caught from sendDefProperty for " +
-                                       m_indiNewCallBacks[ipRecv.createUniqueKey()].property->getName() + ": " +
-                                       e.what() } );
+                                   "exception caught from sendDefProperty for " + prop->getName() + ": " + e.what() } );
         }
     }
     return;
@@ -3588,17 +3626,24 @@ void MagAOXApp<_useINDI>::handleNewProperty( const pcf::IndiProperty &ipRecv )
     if( m_indiDriver == nullptr )
         return;
 
-    // Check if this is a valid name for us.
-    if( m_indiNewCallBacks.count( ipRecv.createUniqueKey() ) == 0 )
+    int ( *callBack )( void *, const pcf::IndiProperty & ) = nullptr;
     {
-        log<software_debug>( { __FILE__, __LINE__, "invalid NewProperty request for " + ipRecv.createUniqueKey() } );
-        return;
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
+        auto                        it = m_indiNewCallBacks.find( ipRecv.createUniqueKey() );
+        if( it == m_indiNewCallBacks.end() )
+        {
+            log<software_debug>( { __FILE__, __LINE__, "invalid NewProperty request for " + ipRecv.createUniqueKey() } );
+            return;
+        }
+
+        callBack = it->second.callBack;
     }
 
-    int ( *callBack )( void *, const pcf::IndiProperty & ) = m_indiNewCallBacks[ipRecv.createUniqueKey()].callBack;
-
     if( callBack )
+    {
         callBack( this, ipRecv );
+        return;
+    }
 
     log<software_debug>( { __FILE__, __LINE__, "NewProperty callback null for " + ipRecv.createUniqueKey() } );
 
@@ -3619,25 +3664,30 @@ void MagAOXApp<_useINDI>::handleSetProperty( const pcf::IndiProperty &ipRecv )
     }
 
     std::string key = ipRecv.createUniqueKey();
+    int ( *callBack )( void *, const pcf::IndiProperty & ) = nullptr;
 
-    // Check if this is valid
-    if( m_indiSetCallBacks.count( key ) > 0 )
-    {
-        m_indiSetCallBacks[key].m_defReceived = true; // record that we got this Def/Set
+    { //mutex scope
+        std::lock_guard<std::mutex> lock( m_indiCallBackMutex );
 
-        // And call the callback
-        int ( *callBack )( void *, const pcf::IndiProperty & ) = m_indiSetCallBacks[key].callBack;
-
-        if( callBack )
+        // Check if this is valid
+        auto it = m_indiSetCallBacks.find( key );
+        if( it != m_indiSetCallBacks.end() )
         {
-            callBack( this, ipRecv );
-        }
+            it->second.m_defReceived = true; // record that we got this Def/Set
+            resetIndiSetPropertyRetry( it->second );
+            callBack                 = it->second.callBack;
 
-        ///\todo log an error here because callBack should not be null
-    }
-    else
+            ///\todo log an error here because callBack should not be null
+        }
+        else
+        {
+            ///\todo log invalid SetProperty request.
+        }
+    } //mutex scope
+
+    if( callBack )
     {
-        ///\todo log invalid SetProperty request.
+        callBack( this, ipRecv );
     }
 
     return;
@@ -3918,6 +3968,89 @@ int MagAOXApp<_useINDI>::newCallBack_clearFSMAlert( const pcf::IndiProperty &ipR
 }
 
 template <bool _useINDI>
+int MagAOXApp<_useINDI>::st_newCallBack_rotateLogs( void *app, const pcf::IndiProperty &ipRecv )
+{
+    return static_cast<MagAOXApp<_useINDI> *>( app )->newCallBack_rotateLogs( ipRecv );
+}
+
+template <bool _useINDI>
+int MagAOXApp<_useINDI>::newCallBack_rotateLogs( const pcf::IndiProperty &ipRecv )
+{
+    if( ipRecv.createUniqueKey() != m_indiP_rotateLogs.createUniqueKey() )
+    {
+        return log<software_error, -1>( { __FILE__, __LINE__, "wrong indi property received" } );
+    }
+
+    if( ipRecv.find( "request" ) )
+    {
+        if( ipRecv["request"].getSwitchState() == pcf::IndiElement::On )
+        {
+            // This only sets a flag. The new file is created by the log thread on the next entry.
+            m_log.requestRotation();
+            updateSwitchIfChanged( m_indiP_rotateLogs, "request", pcf::IndiElement::Off, INDI_IDLE );
+        }
+    }
+
+    return 0;
+}
+
+template <bool _useINDI>
+int MagAOXApp<_useINDI>::st_newCallBack_maxLogTime( void *app, const pcf::IndiProperty &ipRecv )
+{
+    return static_cast<MagAOXApp<_useINDI> *>( app )->newCallBack_maxLogTime( ipRecv );
+}
+
+template <bool _useINDI>
+int MagAOXApp<_useINDI>::newCallBack_maxLogTime( const pcf::IndiProperty &ipRecv )
+{
+    if( ipRecv.createUniqueKey() != m_indiP_maxLogTime.createUniqueKey() )
+    {
+        return log<software_error, -1>( { __FILE__, __LINE__, "wrong indi property received" } );
+    }
+
+    // Parse the raw string, as the typed element accessor cannot detect invalid input
+    std::string str;
+    if( ipRecv.find( "target" ) )
+    {
+        str = ipRecv["target"].get();
+    }
+    else if( ipRecv.find( "current" ) )
+    {
+        str = ipRecv["current"].get();
+    }
+    else
+    {
+        return log<software_error, -1>( { __FILE__, __LINE__, "no target or current element in INDI property" } );
+    }
+
+    unsigned target = 0;
+    if( m_log.parseMaxLogTime( target, str ) != mx::error_t::noerror )
+    {
+        log<software_error>( { __FILE__,
+                               __LINE__,
+                               "rejected log file interval \"" + str + "\": must be a number from 0 to " +
+                                   std::to_string( MAGAOX_max_maxLogTime ) } );
+
+        // Send back the unchanged value. The alert state ensures it is sent, as updateIfChanged only sends
+        // when the value or state changes.
+        updateIfChanged( m_indiP_maxLogTime, "target", m_log.maxLogTime(), INDI_ALERT );
+
+        return -1;
+    }
+
+    m_log.maxLogTime( target ); // cannot fail, as the range was checked by parseMaxLogTime
+
+    log<software_info>( { __FILE__, __LINE__, "Set log file interval to " + std::to_string( target ) + " minutes" } );
+
+    updateIfChanged( m_indiP_maxLogTime,
+                     std::vector<std::string>{ "current", "target" },
+                     std::vector<unsigned>{ target, target },
+                     INDI_IDLE );
+
+    return 0;
+}
+
+template <bool _useINDI>
 int MagAOXApp<_useINDI>::onPowerOff()
 {
     return 0;
@@ -3971,8 +4104,7 @@ int MagAOXApp<_useINDI>::powerStateTarget()
 }
 
 template <bool _useINDI>
-INDI_SETCALLBACK_DEFN( MagAOXApp<_useINDI>, m_indiP_powerChannel )
-( const pcf::IndiProperty &ipRecv )
+INDI_SETCALLBACK_DEFN( MagAOXApp<_useINDI>, m_indiP_powerChannel )( const pcf::IndiProperty &ipRecv )
 {
     std::string ps;
 
@@ -4085,6 +4217,12 @@ template <bool _useINDI>
 std::string MagAOXApp<_useINDI>::driverOutName()
 {
     return m_driverOutName;
+}
+
+template <bool _useINDI>
+std::string MagAOXApp<_useINDI>::driverCtrlName()
+{
+    return m_driverCtrlName;
 }
 
 #ifdef XWCTEST_NAMESPACE

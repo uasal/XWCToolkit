@@ -2,8 +2,7 @@
 /** Support for testing of the XWCtk
  *
  */
-#define CATCH_CONFIG_MAIN
-#include "catch.hpp"
+#include "catch2/catch.hpp"
 
 #ifndef testXWC_hpp
     #define testXWC_hpp

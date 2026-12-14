@@ -3,8 +3,7 @@
   *
   * History:
   */
-#define CATCH_CONFIG_MAIN
-#include "catch.hpp"
+#include "../../../tests/catch2/catch.hpp"
 
 #include "../config.hpp"
 #include "../defaults.hpp"
