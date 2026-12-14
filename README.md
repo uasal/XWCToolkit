@@ -74,6 +74,7 @@ The following options are available on build. They do not need to be set, but ca
 | `XWCTK_PREFIX`              | `/opt/MagAOX`            | Base directory for MagAOX vendor, packages, configs, drivers, apps & logs |
 | `PREFIX`                    | `/usr/local`             | Default system installation path |
 | `XWCTK_APPS_PATH`           | `/opt/MagAOX/apps`       | Where app packages are cloned, by convention (any folder works) |
+| `XWCTK_PLUGIN_PATH`         | `/opt/MagAOX/plugins`    | Where app packages install their log plugins, and where programs look for them |
 | `MILK_PATH`                 | `${PREFIX}/milk-1.03.00` | Path to the milk directory |
 | `MXLIB_PATH`                | `${PREFIX}/lib`          | Path to the mxlib lib directory |
 | `INGR_LIB_PATH`             | `${PREFIX}/lib`          | Path to the instGraph lib |
@@ -110,50 +111,26 @@ Each utility in this list from `cursesINDI` to `xindiserver` can be left out wit
 
 Note the difference between the `apps` and `utils` components, is that upon install MagAO-X Applications get setuid, whereas the utilities do not.
 
-## 4. Adding apps
+## 4. App packages
 
-Copy the template repository [XWCTkapps](https://github.com/uasal/XWCTkapps) as a new repository. To add a new app to this new repository, copy the templateCtrl folder and follow the instructions in the templateCtrl's README.md. Each app folder implements a single app. See [ESCapps](https://github.com/uasal/ESCapps/) for an example.
+Apps that are not part of XWCToolkit live in app packages, built against an installed XWCToolkit. Start a new
+package from the template repository [XWCTkapps](https://github.com/uasal/XWCTkapps): its README describes how to
+add apps and log types. See [ESCapps](https://github.com/uasal/ESCapps/) for an example. By convention packages
+are cloned in `/opt/MagAOX/apps` (`XWCTK_APPS_PATH`), which members of the group `magaox-dev` can write to; they
+can be cloned and built in any other folder too.
 
-### External Telemetry Types (Plugin System)
-External app packages register telemetry types via a single instrumentation plugin (.so).
+### Log types of app packages (log plugins)
 
-Key points — quick reference
-- Event code ranges: `0..20999` reserved for XWCTk core. External packages MUST use codes >= `21000`.
-- `eventCodes::UNKNOWN` (sentinel) / maximum code value: `65535` is reserved for unknown telemetry types.
-- Each instrument publishes one plugin (.so) that registers all of that instrument's telemetry types.
-- Plugins are installed under: `/opt/MagAOX/plugins/<InstrumentName>/` (controlled by `XWCTk_PLUGIN_DIR`).
-- Use `flatlogcodes` with a guard prefix (e.g. your package name) to avoid header-guard collisions between instrument packages.
-- Keep all instrument plugin types and their `logCodes.dat` in the same package so the single plugin can register them together.
+A package's log types are built with the CMake function `xwctk_add_log_plugin()` (installed with XWCToolkit:
+`cmake/XWCTkLogPlugin.cmake`) into
+- a static library that the package's apps link, so that they write their log types, and
+- a plugin (`.so`), installed in `/opt/MagAOX/plugins/<package>/` (CMake setting `XWCTK_PLUGIN_PATH`), with which
+  XWCToolkit's tools (logdump, logsurgeon, ...) read, print and check the package's log entries.
 
-Files you will typically need to include in an instrument package that uses telemetry:
-- `logger/types/schemas/*.fbs` — FlatBuffers schema files for all telemetry types.
-- `logger/types/logCodes.dat` — list of type names and their numeric event codes (must be >= 21000).
-- Generated headers from `flatc` and `flatlogcodes` (the latter produces `logCodes.hpp`/`logTypes.hpp` with a guard prefix to avoid header-guard collisions between packages).
-- A single `logger/types/<instrument>_plugin.cpp` that instantiates one `LogSchemaPlugin` and registers `LogTypeHandlerAdapter<logT>` instances for each type.
-
-Minimal plugin example (recommended, adapter-based)
-```cpp
-#include <XWCTk/XWCTk/logger/plugin.hpp>
-#include "../loggerIncludes.hpp"
-
-using namespace MagAOX::logger;
-
-class MyInstrumentPlugin : public LogSchemaPlugin {
-    LogTypeHandlerAdapter<telem_mytype> m_mytypeHandler{"telem_mytype"};
-public:
-    const char* pluginName() const override { return "MyInstrument"; }
-    const char* pluginVersion() const override { return "1.0.0"; }
-    uint32_t numTypes() const override { return 1; }
-    const LogSchemaTypeHandler* getType(uint32_t i) const override { return (i==0) ? &m_mytypeHandler : nullptr; }
-    const LogSchemaTypeHandler* getTypeByCode(uint32_t c) const override { return (m_mytypeHandler.logCode() == c) ? &m_mytypeHandler : nullptr; }
-};
-
-extern "C" {
-    LogSchemaPlugin* create_schema_plugin() { return new MyInstrumentPlugin(); }
-    void destroy_schema_plugin(LogSchemaPlugin* p) { delete p; }
-    uint32_t get_schema_plugin_abi_version() { return XWCTK_PLUGIN_ABI_VERSION; }
-}
-```
+`xwctk_add_log_plugin()` stops the build if a type's event code or name is already used by a core type. Types
+copied from MagAOX keep MagAOX's codes; new types use a block of 100 codes from 40000 (ESCapps: 40000-40099), as
+XWCTkapps' `logger/logCodes.dat` describes. The plugin interface is `XWCTk/logger/plugin.hpp`;
+`XWCTk/logger/logPluginLoader.hpp` lists where plugins are searched for, and the rules for setuid programs.
 
 ## 5. Software Install
 

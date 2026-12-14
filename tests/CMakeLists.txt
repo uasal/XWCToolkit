@@ -43,6 +43,11 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/sync/skip-tests.txt")
     endforeach()
 endif()
 
+# XWCToolkit's test plugin, built like an app package's (cmake/XWCTkLogPlugin.cmake), in a folder of its own
+xwctk_add_log_plugin(xwctk_testplugin NAME XWCToolkitTestPlugin PREFIX xwctktest
+    LOGGER_DIR "${PROJECT_SOURCE_DIR}/XWCTk/logger/tests/xwctk_testplugin" NO_INSTALL)
+set_target_properties(xwctk_testplugin_plugin PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/testplugins")
+
 set(TEST_COUNT 0)
 foreach(src IN LISTS TEST_SOURCES)
     file(RELATIVE_PATH rel "${PROJECT_SOURCE_DIR}" "${src}")
@@ -67,6 +72,11 @@ foreach(src IN LISTS TEST_SOURCES)
     set_target_properties(${target} PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
     get_filename_component(dir "${src}" DIRECTORY)
     add_test(NAME ${name} COMMAND ${target})
+    if(name STREQUAL "XWCTk/logger/tests/xwctk_logPlugin_test")
+        target_link_libraries(${target} PRIVATE xwctk_testplugin)
+        add_dependencies(${target} xwctk_testplugin_plugin)
+        set_tests_properties(${name} PROPERTIES ENVIRONMENT "XWCTK_PLUGIN_PATH=${CMAKE_CURRENT_BINARY_DIR}/testplugins")
+    endif()
     math(EXPR TEST_COUNT "${TEST_COUNT} + 1")
 endforeach()
 message(STATUS "Tests registered: ${TEST_COUNT} (from tests/tests.list and XWCToolkit's own tests)")

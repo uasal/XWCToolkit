@@ -1,0 +1,5 @@
+# Log types of XWCToolkit's test plugin, built like an app package's plugin (cmake/XWCTkLogPlugin.cmake).
+# Used by ../xwctk_logPlugin_test.cpp. The code is outside the core's codes.
+#
+# Type name          Code     Schema
+xwctk_test_telem     30001    xwctk_test_telem

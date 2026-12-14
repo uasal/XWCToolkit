@@ -1,174 +1,92 @@
 /** \file logPluginLoader_test.cpp
-  * \brief Unit tests for the plugin loader
+  * \brief Unit tests of the plugin interface and loader, without loading a library
   * \ingroup logger
+  *
+  * Loading a real plugin and reading its entries is tested in xwctk_logPlugin_test.cpp.
   */
 
-#include "../../tests/catch2/catch.hpp"
+#include "../../../tests/catch2/catch.hpp"
+
+#include <algorithm>
 
 #include "../plugin.hpp"
 #include "../logPluginLoader.hpp"
+#include "../types/text_log.hpp"
 
 using namespace MagAOX::logger;
 
-// ============================================================================
-// Test Plugin Implementation (for testing only)
-// ============================================================================
-
-class TestHandler : public LogSchemaTypeHandler {
-public:
-    uint32_t logCode() const override { return 99999; }
-    const char* typeName() const override { return "test_type"; }
-    
-    void* deserialize(const uint8_t* data, size_t length) override {
-        if (length < 4) return nullptr;
-        size_t* copy = new size_t(length);
-        return copy;
-    }
-    
-    void deleteDeserialized(void* obj) override {
-        delete reinterpret_cast<size_t*>(obj);
-    }
-};
-
-class TestPlugin : public LogSchemaPlugin {
-    TestHandler m_handler;
-    
-public:
-    const char* pluginName() const override { return "Test Plugin"; }
-    const char* pluginVersion() const override { return "1.0.0"; }
-    uint32_t numTypes() const override { return 1; }
-    
-    const LogSchemaTypeHandler* getType(uint32_t index) const override {
-        if (index == 0) return &m_handler;
-        return nullptr;
-    }
-    
-    const LogSchemaTypeHandler* getTypeByCode(uint32_t code) const override {
-        if (code == m_handler.logCode()) return &m_handler;
-        return nullptr;
-    }
-};
-
-// ============================================================================
-// Unit Tests
-// ============================================================================
-
-TEST_CASE("LogSchemaPlugin interface", "[logger][plugin]")
+TEST_CASE( "LogSchemaPluginList holds adapters for existing log types", "[logger][plugin]" )
 {
-    TestPlugin plugin;
-    
-    SECTION("Plugin metadata")
-    {
-        REQUIRE(std::string(plugin.pluginName()) == "Test Plugin");
-        REQUIRE(std::string(plugin.pluginVersion()) == "1.0.0");
-        REQUIRE(plugin.numTypes() == 1);
-        REQUIRE(plugin.version == XWCTK_PLUGIN_VERSION);
-    }
-    
-    SECTION("Type handler access")
-    {
-        const LogSchemaTypeHandler* handler = plugin.getType(0);
-        REQUIRE(handler != nullptr);
-        REQUIRE(handler->logCode() == 99999);
-        REQUIRE(std::string(handler->typeName()) == "test_type");
-        
-        REQUIRE(plugin.getType(1) == nullptr);
-    }
-    
-    SECTION("Type lookup by code")
-    {
-        const LogSchemaTypeHandler* handler = plugin.getTypeByCode(99999);
-        REQUIRE(handler != nullptr);
-        REQUIRE(std::string(handler->typeName()) == "test_type");
-        
-        REQUIRE(plugin.getTypeByCode(12345) == nullptr);
-    }
+    LogSchemaPluginList plugin( "Test Plugin", "1.0.0" );
+    plugin.add<text_log>( "text_log" );
+
+    REQUIRE( plugin.version == XWCTK_PLUGIN_VERSION );
+    REQUIRE( std::string( plugin.pluginName() ) == "Test Plugin" );
+    REQUIRE( std::string( plugin.pluginVersion() ) == "1.0.0" );
+    REQUIRE( plugin.numTypes() == 1 );
+    REQUIRE( plugin.getType( 1 ) == nullptr );
+
+    const LogSchemaTypeHandler *h = plugin.getType( 0 );
+    REQUIRE( h != nullptr );
+    REQUIRE( h->logCode() == flatlogs::eventCodeT( text_log::eventCode ) );
+    REQUIRE( std::string( h->typeName() ) == "text_log" );
+
+    flatlogs::bufferPtrT buffer;
+    REQUIRE( flatlogs::logHeader::createLog<text_log>( buffer, { 1, 2 }, text_log::messageT( "adapter test" ),
+                                                       flatlogs::logPrio::LOG_INFO ) == 0 );
+    REQUIRE( h->verify( buffer, flatlogs::logHeader::msgLen( buffer ) ) );
+
+    std::stringstream ss;
+    h->stdFormat( ss, buffer );
+    REQUIRE( ss.str().find( "adapter test" ) != std::string::npos );
 }
 
-TEST_CASE("LogSchemaTypeHandler deserialization", "[logger][plugin]")
-{
-    TestHandler handler;
-    
-    SECTION("Deserialize valid data")
-    {
-        uint8_t data[] = {0x01, 0x02, 0x03, 0x04, 0x05};
-        void* obj = handler.deserialize(data, sizeof(data));
-        REQUIRE(obj != nullptr);
-        
-        size_t* result = reinterpret_cast<size_t*>(obj);
-        REQUIRE(*result == sizeof(data));
-        
-        handler.deleteDeserialized(obj);
-    }
-    
-    SECTION("Deserialize too-small data returns nullptr")
-    {
-        uint8_t data[] = {0x01, 0x02};
-        void* obj = handler.deserialize(data, sizeof(data));
-        REQUIRE(obj == nullptr);
-    }
-    
-    SECTION("Default validate returns success")
-    {
-        uint8_t data[] = {0x01, 0x02, 0x03, 0x04};
-        REQUIRE(handler.validate(data, sizeof(data)) == 0);
-    }
-}
-
-TEST_CASE("LogPluginLoader basic operations", "[logger][plugin]")
+TEST_CASE( "LogPluginLoader basic operations", "[logger][plugin]" )
 {
     LogPluginLoader loader;
-    
-    SECTION("Initial state")
+
+    SECTION( "Initial state" )
     {
-        REQUIRE(loader.numPlugins() == 0);
-        REQUIRE(loader.numTypes() == 0);
+        REQUIRE( loader.numPlugins() == 0 );
+        REQUIRE( loader.numTypes() == 0 );
+        REQUIRE( loader.getRegisteredCodes().empty() );
+        REQUIRE( loader.getTypeHandler( 30999 ) == nullptr );
+        REQUIRE( loader.getTypeHandler( std::string( "no_such_type" ) ) == nullptr );
+        REQUIRE_FALSE( loader.hasType( 30999 ) );
     }
-    
-    SECTION("Add search paths")
+
+    SECTION( "Search paths are listed once" )
     {
-        loader.addSearchPath("/test/path1");
-        loader.addSearchPath("/test/path2");
-        loader.addSearchPath("/test/path1");  // Duplicate - should be ignored
+        size_t n = loader.searchPaths().size();
+        loader.addSearchPath( "/test/path1" );
+        loader.addSearchPath( "/test/path1" );
+        REQUIRE( loader.searchPaths().size() == n + 1 );
     }
-    
-    SECTION("Query non-existent type")
+
+    SECTION( "A missing folder adds nothing" )
     {
-        REQUIRE(loader.getTypeHandler(99999) == nullptr);
-        REQUIRE(loader.hasType(99999) == false);
+        // The default folders may hold installed plugins, so compare with a loader that searches only those.
+        LogPluginLoader defaults;
+        int             fromDefaults = defaults.loadPlugins();
+        loader.addSearchPath( "/nonexistent/path/that/does/not/exist" );
+        REQUIRE( loader.loadPlugins() == fromDefaults );
     }
-    
-    SECTION("Load from empty directory")
+
+    SECTION( "A file that is not a plugin is refused" )
     {
-        loader.addSearchPath("/nonexistent/path/that/does/not/exist");
-        int loaded = loader.loadPlugins();
-        REQUIRE(loaded == 0);
+        REQUIRE( loader.loadPlugin( "/nonexistent/libnothing.so" ) == -1 );
+        REQUIRE( loader.numPlugins() == 0 );
     }
-    
-    SECTION("Get registered codes from empty loader")
-    {
-        std::vector<uint32_t> codes = loader.getRegisteredCodes();
-        REQUIRE(codes.empty());
-    }
-    
-    SECTION("Unload all")
+
+    SECTION( "Unload all" )
     {
         loader.unloadAll();
-        REQUIRE(loader.numPlugins() == 0);
-        REQUIRE(loader.numTypes() == 0);
+        REQUIRE( loader.numPlugins() == 0 );
+        REQUIRE( loader.numTypes() == 0 );
     }
 }
 
-TEST_CASE("Plugin version compatibility", "[logger][plugin]")
+TEST_CASE( "Plugin interface version", "[logger][plugin]" )
 {
-    SECTION("Current version constant")
-    {
-        REQUIRE(XWCTK_PLUGIN_VERSION == 1);
-    }
-    
-    SECTION("Plugin has correct version")
-    {
-        TestPlugin plugin;
-        REQUIRE(plugin.version == XWCTK_PLUGIN_VERSION);
-    }
+    REQUIRE( XWCTK_PLUGIN_VERSION == 2 );
 }

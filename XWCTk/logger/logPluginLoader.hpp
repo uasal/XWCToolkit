@@ -1,149 +1,117 @@
 /** \file logPluginLoader.hpp
-  * \brief Plugin loader for external telemetry schemas
+  * \brief Finds and loads the log-type plugins of app packages
   * \ingroup logger
   *
-  * Discovers and loads telemetry schema plugins from standard paths.
+  * Plugins (see plugin.hpp) are shared libraries (.so) in a plugin folder or its subfolders. Folders searched,
+  * in order:
+  *  1. the folder in the environment variable XWCTK_PLUGIN_PATH, if set;
+  *  2. the folder set when XWCToolkit was built (the CMake setting XWCTK_PLUGIN_PATH, by default /opt/MagAOX/plugins).
+  *
+  * In a setuid or setgid program (XWCToolkit apps are installed setuid) the environment variable is ignored, and a
+  * plugin is used only if it and every folder above it are owned by root and writable only by root.
+  *
+  * A plugin is refused, with a message on stderr, if it was built for another XWCTK_PLUGIN_VERSION. A type is
+  * refused if its event code or name is already used by a core type or by a plugin loaded earlier. Plugins are
+  * loaded in sorted path order, so clashes are resolved the same way on every machine.
   */
 
 #ifndef XWCTK_LOGGER_PLUGINLOADER_HPP
 #define XWCTK_LOGGER_PLUGINLOADER_HPP
 
-#include <string>
-#include <vector>
 #include <map>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "plugin.hpp"
 
-namespace MagAOX {
-namespace logger {
+namespace MagAOX
+{
+namespace logger
+{
 
-/** \brief Plugin loader for discovering and managing telemetry schema plugins
-  *
-  * Scans known directories for .so files, loads compatible plugins,
-  * and maintains a registry of all available telemetry types.
-  *
-  * \ingroup logger
+/// Loads plugins and keeps the registry of the types they provide.
+/** \ingroup logger
   */
 class LogPluginLoader
 {
-public:
-    /** \brief Loaded plugin handle
-      */
+  public:
+    /// A loaded plugin.
     struct LoadedPlugin
     {
-        void* dl_handle;                      ///< dlopen handle
-        LogSchemaPlugin* plugin;              ///< Plugin instance
-        std::string path;                     ///< Full path to .so file
-        
-        LoadedPlugin() : dl_handle(nullptr), plugin(nullptr) {}
+        void            *dl_handle{ nullptr }; ///< dlopen handle
+        LogSchemaPlugin *plugin{ nullptr };    ///< plugin instance
+        std::string      path;                 ///< path of the .so file
+
+        LoadedPlugin() = default;
         ~LoadedPlugin();
-        
-        // Prevent copying (you can't duplicate a dlhandle)
-        LoadedPlugin(const LoadedPlugin&) = delete;
-        LoadedPlugin& operator=(const LoadedPlugin&) = delete;
-        
-        // Allow moving
-        LoadedPlugin(LoadedPlugin&& other) noexcept;
-        LoadedPlugin& operator=(LoadedPlugin&& other) noexcept;
+
+        LoadedPlugin( const LoadedPlugin & )            = delete;
+        LoadedPlugin &operator=( const LoadedPlugin & ) = delete;
     };
-    
-private:
-    /// Map of log code -> (plugin, handler)
-    std::map<uint32_t, std::pair<LoadedPlugin*, const LogSchemaTypeHandler*>> m_typeRegistry;
-    
-    /// All loaded plugins
-    std::vector<std::unique_ptr<LoadedPlugin>> m_plugins;
-    
-    /// Search paths (in priority order)
-    std::vector<std::string> m_searchPaths;
-    
-public:
+
+  private:
+    std::map<flatlogs::eventCodeT, const LogSchemaTypeHandler *> m_byCode; ///< registered types by event code
+    std::map<std::string, const LogSchemaTypeHandler *>          m_byName; ///< registered types by name
+    std::vector<std::unique_ptr<LoadedPlugin>>                   m_plugins;
+    std::vector<std::string>                                     m_searchPaths;
+
+  public:
+    /// Sets up the default search folders. Loads nothing.
     LogPluginLoader();
+
     ~LogPluginLoader();
-    
-    // Prevent copying
-    LogPluginLoader(const LogPluginLoader&) = delete;
-    LogPluginLoader& operator=(const LogPluginLoader&) = delete;
-    
-    /** \brief Add a directory to the plugin search path
-      * 
-      * \param path Directory containing .so plugin files
-      */
-    void addSearchPath(const std::string& path);
-    
-    /** \brief Discover and load all plugins from search paths
-      * 
-      * Scans directories in order, loads compatible .so files,
-      * verifies version, and registers all types.
-      * 
-      * \returns Number of plugins successfully loaded
-      */
+
+    LogPluginLoader( const LogPluginLoader & )            = delete;
+    LogPluginLoader &operator=( const LogPluginLoader & ) = delete;
+
+    /// Add a folder to search (ignored if already listed).
+    void addSearchPath( const std::string &path );
+
+    /// The folders that loadPlugins() searches, in order.
+    const std::vector<std::string> &searchPaths() const
+    {
+        return m_searchPaths;
+    }
+
+    /// Load every plugin found in the search folders. Returns the number of plugins loaded.
     int loadPlugins();
-    
-    /** \brief Load a specific plugin file
-      * 
-      * \param path Full path to .so file
-      * 
-      * \returns 0 on success, -1 on failure
-      */
-    int loadPlugin(const std::string& path);
-    
-    /** \brief Get type handler by log code
-      * 
-      * \param code Log code to look up
-      * 
-      * \returns Pointer to handler, nullptr if not found
-      */
-    const LogSchemaTypeHandler* getTypeHandler(uint32_t code) const;
-    
-    /** \brief Check if a type is registered
-      * 
-      * \param code Log code to check
-      * 
-      * \returns true if type is registered
-      */
-    bool hasType(uint32_t code) const;
-    
-    /** \brief Get number of loaded plugins
-      * 
-      * \returns Plugin count
-      */
-    size_t numPlugins() const { return m_plugins.size(); }
-    
-    /** \brief Get number of registered types
-      * 
-      * \returns Type count
-      */
-    size_t numTypes() const { return m_typeRegistry.size(); }
-    
-    /** \brief Get list of all registered log codes
-      * 
-      * \returns Vector of log codes
-      */
-    std::vector<uint32_t> getRegisteredCodes() const;
-    
-    /** \brief Unload all plugins and clear registry
-      */
+
+    /// Load one plugin. Returns 0 on success, -1 if it could not be loaded or was refused.
+    int loadPlugin( const std::string &path );
+
+    /// The handler for an event code, or nullptr.
+    const LogSchemaTypeHandler *getTypeHandler( flatlogs::eventCodeT code ) const;
+
+    /// The handler for a type name, or nullptr.
+    const LogSchemaTypeHandler *getTypeHandler( const std::string &name ) const;
+
+    bool hasType( flatlogs::eventCodeT code ) const;
+
+    size_t numPlugins() const
+    {
+        return m_plugins.size();
+    }
+
+    size_t numTypes() const
+    {
+        return m_byCode.size();
+    }
+
+    std::vector<flatlogs::eventCodeT> getRegisteredCodes() const;
+
     void unloadAll();
 
-private:
-    /** \brief Discover .so files in a directory
-      * 
-      * \param path Directory to scan
-      * 
-      * \returns Vector of full paths to .so files
-      */
-    std::vector<std::string> discoverPluginFiles(const std::string& path) const;
-    
-    /** \brief Register all types from a loaded plugin
-      * 
-      * \param loaded LoadedPlugin containing the plugin instance
-      * 
-      * \returns Number of types registered
-      */
-    int registerPluginTypes(LoadedPlugin* loaded);
+  private:
+    std::vector<std::string> discoverPluginFiles( const std::string &path ) const;
+
+    int registerPluginTypes( LoadedPlugin *loaded );
 };
+
+/// The loader used by the core's log functions (logPluginHooks.hpp).
+/** Created, and its plugins loaded, on first use. Thread-safe.
+  */
+LogPluginLoader &getPluginLoader();
 
 } // namespace logger
 } // namespace MagAOX

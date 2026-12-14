@@ -182,6 +182,7 @@ target_compile_definitions(XWCTk
         XWCTK_APPS_PATH="${XWCTK_APPS_PATH}"
         MXLIB_MILK  # Enable mxlib milk support (milkImage, etc.)
     PRIVATE
+        XWCTK_PLUGIN_PATH="${XWCTK_PLUGIN_PATH}"  # the installed plugin folder, searched by logPluginLoader
         $<$<CONFIG:Debug>:DEBUG>
 )
 
@@ -245,6 +246,11 @@ install(DIRECTORY tty/
     COMPONENT headers
     FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
 )
+
+# The core's list of log types and their schemas: app packages check their codes against the list
+# (xwctk_add_log_plugin), and tools that read logs outside C++ can use both
+install(FILES logger/logCodes.dat DESTINATION share/XWCTk/logger)
+install(DIRECTORY logger/types/schemas/ DESTINATION share/XWCTk/logger/schemas FILES_MATCHING PATTERN "*.fbs")
 
 # Install logger headers separately (excluding generated subdirectory)
 install(DIRECTORY logger/

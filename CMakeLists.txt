@@ -71,11 +71,6 @@ set(XWCTK_BIN_PATH "${XWCTK_PREFIX}/bin" CACHE PATH "Path to the binaries direct
 set(XWCTK_APPS_PATH "${XWCTK_PREFIX}/apps" CACHE PATH "Path to apps directory")
 set(XWCTK_PLUGIN_PATH "${XWCTK_PREFIX}/plugins" CACHE PATH "Path to telemetry schema plugins directory. External applications should install telemetry schema plugins to this directory.")
 
-# Event code ranges for conflict prevention
-# XWCTk reserves codes 0-20999. External packages must use 21000+
-set(XWCTK_EVENT_CODE_MAX_RESERVED 20999 CACHE STRING "Maximum event code reserved for XWCTk core library")
-set(XWCTK_EVENT_CODE_MIN_EXTERNAL 21000 CACHE STRING "Minimum event code for external packages (must be > MAX_RESERVED)")
-
 set(MILK_PATH "${PREFIX}/milk-1.03.00" CACHE PATH "Path to milk directory")
 set(MXLIB_PATH "${PREFIX}/lib" CACHE PATH "Path to mxlib lib directory")
 
@@ -221,6 +216,15 @@ install(CODE "
     file(CREATE_LINK \"${XWCTK_BIN_PATH}/xctrl\" \"\${_xwctk_xctrl}\" SYMBOLIC)
     list(APPEND CMAKE_INSTALL_MANIFEST_FILES \"\${_xwctk_xctrl}\")
 " COMPONENT utilities)
+
+# xwctk_add_log_plugin(): how app packages build their log types into a plugin (cmake/XWCTkLogPlugin.cmake).
+# Installed with XWCToolkit; XWCToolkit's own tests build a test plugin with it.
+set(XWCTk_LOGCODES_FILE "${CMAKE_CURRENT_SOURCE_DIR}/XWCTk/logger/logCodes.dat")
+set(XWCTk_FLATLOGCODES "$<TARGET_FILE:flatlogcodes>")
+set(XWCTk_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+set(XWCTk_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+set(XWCTk_PLUGIN_DIR "${XWCTK_PLUGIN_PATH}")
+include(XWCTkLogPlugin)
 
 # Tests - controlled by BUILD_TESTING (from CTest, default ON)
 # Disable with: cmake -DBUILD_TESTING=OFF ..

@@ -1,85 +1,114 @@
 /** \file logPluginLoader.cpp
-  * \brief Plugin loader implementation
+  * \brief Plugin loader, and the functions the core's generated log functions call for plugin types
   * \ingroup logger
   */
 
 #include "logPluginLoader.hpp"
-#include "../common/paths.hpp"
+#include "logPluginHooks.hpp"
+#include "generated/logCodes.hpp"
+#include "generated/logCodeValid.hpp"
+
+// The installed plugin folder: XWCToolkit's CMake setting XWCTK_PLUGIN_PATH (XWCTk/CMakeLists.txt).
+#ifndef XWCTK_PLUGIN_PATH
+#error "XWCTK_PLUGIN_PATH (the installed plugin folder) must be defined, as XWCToolkit's CMake build does"
+#endif
 
 #include <dlfcn.h>
+#include <sys/auxv.h>
 #include <dirent.h>
 #include <sys/stat.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
-#include <algorithm>
+#include <unistd.h>
 
-namespace MagAOX {
-namespace logger {
+namespace MagAOX
+{
+namespace logger
+{
 
+namespace
+{
+/// True in a setuid or setgid program (as XWCToolkit apps are installed).
+bool secureMode()
+{
+    return getauxval( AT_SECURE ) != 0;
+}
+
+/// Whether a plugin file or folder may be used, and the path to use it by (`usePath`).
+/// In a setuid or setgid program, symbolic links are resolved first, and the file or folder and every folder
+/// above it, up to /, must be owned by root and writable only by root: otherwise a local user could replace
+/// the plugin, before or after this check, and have the program run their code with root's rights.
+bool trustedPath( const std::string &path, std::string &usePath )
+{
+    usePath = path;
+    if( !secureMode() )
+    {
+        return true;
+    }
+
+    char resolved[PATH_MAX];
+    bool ok = ( realpath( path.c_str(), resolved ) != nullptr );
+    if( ok )
+    {
+        usePath = resolved;
+        std::string p = usePath;
+        while( ok )
+        {
+            struct stat st;
+            ok = ( lstat( p.c_str(), &st ) == 0 && st.st_uid == 0 && !( st.st_mode & ( S_IWGRP | S_IWOTH ) ) );
+            if( p == "/" )
+            {
+                break;
+            }
+            size_t slash = p.find_last_of( '/' );
+            p            = ( slash == 0 ) ? "/" : p.substr( 0, slash );
+        }
+    }
+
+    if( !ok )
+    {
+        std::cerr << "XWCToolkit log plugins: " << path
+                  << " not used: in a setuid program a plugin and every folder above it must be owned by root and"
+                     " writable only by root\n";
+    }
+    return ok;
+}
+} // namespace
 
 LogPluginLoader::LoadedPlugin::~LoadedPlugin()
 {
-    if (plugin) {
-        // Call plugin's destroy function if available
-        void* sym = dlsym(dl_handle, "destroy_schema_plugin");
-        if (sym) {
-            auto destroy_fn = reinterpret_cast<void(*)(LogSchemaPlugin*)>(sym);
-            destroy_fn(plugin);
+    if( plugin && dl_handle )
+    {
+        void *sym = dlsym( dl_handle, "destroy_schema_plugin" );
+        if( sym )
+        {
+            reinterpret_cast<DestroySchemaPluginFunc>( sym )( plugin );
         }
-        plugin = nullptr;
     }
-    
-    if (dl_handle) {
-        dlclose(dl_handle);
+    plugin = nullptr;
+
+    if( dl_handle )
+    {
+        dlclose( dl_handle );
         dl_handle = nullptr;
     }
 }
 
-LogPluginLoader::LoadedPlugin::LoadedPlugin(LoadedPlugin&& other) noexcept :
-    dl_handle(other.dl_handle),
-    plugin(other.plugin),
-    path(std::move(other.path))
-{
-    other.dl_handle = nullptr;
-    other.plugin = nullptr;
-}
-
-LogPluginLoader::LoadedPlugin& LogPluginLoader::LoadedPlugin::operator=(LoadedPlugin&& other) noexcept
-{
-    if (this != &other) {
-        // Clean up existing resources
-        this->~LoadedPlugin();
-        
-        // Move from other
-        dl_handle = other.dl_handle;
-        plugin = other.plugin;
-        path = std::move(other.path);
-        
-        other.dl_handle = nullptr;
-        other.plugin = nullptr;
-    }
-    return *this;
-}
-
-
 LogPluginLoader::LogPluginLoader()
 {
-    // Add default search paths in priority order
-    
-    // 1. Environment variable override
-    const char* env_path = getenv("XWCTK_PLUGIN_PATH");
-    if (env_path) {
-        addSearchPath(env_path);
+    // secure_getenv: ignored in setuid programs, which only load from the folder set at build time
+    const char *env_path = secure_getenv( "XWCTK_PLUGIN_PATH" );
+    if( env_path && env_path[0] != '\0' )
+    {
+        addSearchPath( env_path );
     }
-    
-    // 2. Compile-time configured path (defaults to what's set in common/paths.hpp)
-#ifdef XWCTK_PLUGIN_PATH
-    addSearchPath(XWCTK_PLUGIN_PATH);
-#else
-    // 3. Default fallback path
-    std::string default_path = std::string(MAGAOX_path) + "/" + MAGAOX_pluginsRelPath;
-    addSearchPath(default_path);
-#endif
+
+    addSearchPath( XWCTK_PLUGIN_PATH );
 }
 
 LogPluginLoader::~LogPluginLoader()
@@ -87,206 +116,331 @@ LogPluginLoader::~LogPluginLoader()
     unloadAll();
 }
 
-void LogPluginLoader::addSearchPath(const std::string& path)
+void LogPluginLoader::addSearchPath( const std::string &path )
 {
-    // Check if path already exists
-    if (std::find(m_searchPaths.begin(), m_searchPaths.end(), path) == m_searchPaths.end()) {
-        m_searchPaths.push_back(path);
+    if( std::find( m_searchPaths.begin(), m_searchPaths.end(), path ) == m_searchPaths.end() )
+    {
+        m_searchPaths.push_back( path );
     }
 }
 
 int LogPluginLoader::loadPlugins()
 {
     int loaded_count = 0;
-    
-    for (const auto& search_path : m_searchPaths) {
-        std::vector<std::string> plugin_files = discoverPluginFiles(search_path);
-        
-        for (const auto& file_path : plugin_files) {
-            if (loadPlugin(file_path) == 0) {
-                loaded_count++;
+    for( const auto &search_path : m_searchPaths )
+    {
+        for( const auto &file_path : discoverPluginFiles( search_path ) )
+        {
+            if( loadPlugin( file_path ) == 0 )
+            {
+                ++loaded_count;
             }
         }
     }
-    
     return loaded_count;
 }
 
-int LogPluginLoader::loadPlugin(const std::string& path)
+int LogPluginLoader::loadPlugin( const std::string &path )
 {
-    // Open the shared library
-    void* handle = dlopen(path.c_str(), RTLD_LAZY | RTLD_LOCAL);
-    if (!handle) {
-        std::cerr << __FILE__ << " " << __LINE__ << " Failed to load plugin " << path << ": " << dlerror() << std::endl;
-        return -1;
-    }
-    
-    // Clear any existing error
-    dlerror();
-    
-    // Look up the factory function
-    void* create_sym = dlsym(handle, "create_schema_plugin");
-    const char* dlsym_error = dlerror();
-    if (dlsym_error || !create_sym) {
-        std::cerr << __FILE__ << " " << __LINE__ << " Plugin " << path << " missing create_schema_plugin(): " 
-                  << (dlsym_error ? dlsym_error : "symbol not found") << std::endl;
-        dlclose(handle);
-        return -1;
-    }
-    
-    // Cast to function pointer and call
-    auto create_fn = reinterpret_cast<LogSchemaPlugin*(*)()>(create_sym);
-    LogSchemaPlugin* plugin = create_fn();
-    
-    if (!plugin) {
-        std::cerr << __FILE__ << " " << __LINE__ << " Plugin " << path << " create_schema_plugin() returned nullptr" << std::endl;
-        dlclose(handle);
-        return -1;
-    }
-    
-    // Verify version
-    if (plugin->version != XWCTK_PLUGIN_VERSION) {
-        std::cerr << __FILE__ << " " << __LINE__ << " Plugin " << path << " version mismatch: "
-                  << "plugin=" << plugin->version 
-                  << ", expected=" << XWCTK_PLUGIN_VERSION << std::endl;
-        
-        // Try to clean up
-        void* destroy_sym = dlsym(handle, "destroy_schema_plugin");
-        if (destroy_sym) {
-            auto destroy_fn = reinterpret_cast<void(*)(LogSchemaPlugin*)>(destroy_sym);
-            destroy_fn(plugin);
+    for( const auto &p : m_plugins )
+    {
+        if( p->path == path )
+        {
+            return 0; // already loaded
         }
-        dlclose(handle);
+    }
+
+    std::string loadPath;
+    if( !trustedPath( path, loadPath ) )
+    {
         return -1;
     }
-    
-    // Create LoadedPlugin wrapper
-    auto loaded = std::make_unique<LoadedPlugin>();
+
+    // RTLD_NODELETE: member accessors handed out by a plugin (logMetaDetail) stay valid until the program ends
+    void *handle = dlopen( loadPath.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE );
+    if( !handle )
+    {
+        std::cerr << "XWCToolkit log plugins: cannot load " << path << ": " << dlerror() << "\n";
+        return -1;
+    }
+
+    dlerror();
+    void       *create_sym  = dlsym( handle, "create_schema_plugin" );
+    const char *dlsym_error = dlerror();
+    if( dlsym_error || !create_sym )
+    {
+        std::cerr << "XWCToolkit log plugins: " << path << " has no create_schema_plugin(): "
+                  << ( dlsym_error ? dlsym_error : "symbol not found" ) << "\n";
+        dlclose( handle );
+        return -1;
+    }
+
+    auto loaded       = std::make_unique<LoadedPlugin>();
     loaded->dl_handle = handle;
-    loaded->plugin = plugin;
-    loaded->path = path;
-    
-    // Register all types from this plugin
-    int type_count = registerPluginTypes(loaded.get());
-    
-    std::cout << "Loaded plugin: " << plugin->pluginName() 
-              << " v" << plugin->pluginVersion()
-              << " (" << type_count << " types)" << std::endl;
-    
-    m_plugins.push_back(std::move(loaded));
+    loaded->path      = path;
+    try
+    {
+        loaded->plugin = reinterpret_cast<CreateSchemaPluginFunc>( create_sym )();
+    }
+    catch( const std::exception &e )
+    {
+        std::cerr << "XWCToolkit log plugins: " << path << ": create_schema_plugin() threw: " << e.what() << "\n";
+        return -1;
+    }
+
+    if( !loaded->plugin )
+    {
+        std::cerr << "XWCToolkit log plugins: " << path << ": create_schema_plugin() returned nullptr\n";
+        return -1; // ~LoadedPlugin closes the library
+    }
+
+    if( loaded->plugin->version != XWCTK_PLUGIN_VERSION )
+    {
+        std::cerr << "XWCToolkit log plugins: " << path << " was built for plugin interface version "
+                  << loaded->plugin->version << ", this XWCToolkit uses version " << XWCTK_PLUGIN_VERSION
+                  << ". Rebuild the app package against this XWCToolkit.\n";
+        return -1; // ~LoadedPlugin destroys the plugin and closes the library
+    }
+
+    registerPluginTypes( loaded.get() );
+    m_plugins.push_back( std::move( loaded ) );
     return 0;
 }
 
-const LogSchemaTypeHandler* LogPluginLoader::getTypeHandler(uint32_t code) const
+const LogSchemaTypeHandler *LogPluginLoader::getTypeHandler( flatlogs::eventCodeT code ) const
 {
-    auto it = m_typeRegistry.find(code);
-    if (it != m_typeRegistry.end()) {
-        return it->second.second;
-    }
-    return nullptr;
+    auto it = m_byCode.find( code );
+    return it == m_byCode.end() ? nullptr : it->second;
 }
 
-bool LogPluginLoader::hasType(uint32_t code) const
+const LogSchemaTypeHandler *LogPluginLoader::getTypeHandler( const std::string &name ) const
 {
-    return m_typeRegistry.find(code) != m_typeRegistry.end();
+    auto it = m_byName.find( name );
+    return it == m_byName.end() ? nullptr : it->second;
 }
 
-std::vector<uint32_t> LogPluginLoader::getRegisteredCodes() const
+bool LogPluginLoader::hasType( flatlogs::eventCodeT code ) const
 {
-    std::vector<uint32_t> codes;
-    codes.reserve(m_typeRegistry.size());
-    
-    for (const auto& entry : m_typeRegistry) {
-        codes.push_back(entry.first);
+    return m_byCode.count( code ) > 0;
+}
+
+std::vector<flatlogs::eventCodeT> LogPluginLoader::getRegisteredCodes() const
+{
+    std::vector<flatlogs::eventCodeT> codes;
+    codes.reserve( m_byCode.size() );
+    for( const auto &entry : m_byCode )
+    {
+        codes.push_back( entry.first );
     }
-    
     return codes;
 }
 
 void LogPluginLoader::unloadAll()
 {
-    m_typeRegistry.clear();
+    m_byCode.clear();
+    m_byName.clear();
     m_plugins.clear();
 }
 
-std::vector<std::string> LogPluginLoader::discoverPluginFiles(const std::string& path) const
+std::vector<std::string> LogPluginLoader::discoverPluginFiles( const std::string &path ) const
 {
     std::vector<std::string> files;
-    
-    DIR* dir = opendir(path.c_str());
-    if (!dir) {
-        std::cerr << __FILE__ << " " << __LINE__ 
-             << " Failed to open plugin directory " << path 
-             << ": " << strerror(errno) << std::endl;
+
+    if( access( path.c_str(), F_OK ) != 0 )
+    {
+        return files; // a missing plugin folder just means no plugins are installed
+    }
+    std::string folder;
+    if( !trustedPath( path, folder ) )
+    {
         return files;
     }
-    
-    struct dirent* entry;
-    while ((entry = readdir(dir)) != nullptr) {
-        std::string filename(entry->d_name);
-        
-        // Skip . and ..
-        if (filename == "." || filename == "..") {
+
+    DIR *dir = opendir( folder.c_str() );
+    if( !dir )
+    {
+        std::cerr << "XWCToolkit log plugins: cannot open " << path << ": " << strerror( errno ) << "\n";
+        return files;
+    }
+
+    struct dirent *entry;
+    while( ( entry = readdir( dir ) ) != nullptr )
+    {
+        std::string filename( entry->d_name );
+        if( filename == "." || filename == ".." )
+        {
             continue;
         }
-        
+
         std::string full_path = path + "/" + filename;
         struct stat st;
-        if (stat(full_path.c_str(), &st) != 0) {
+        if( stat( full_path.c_str(), &st ) != 0 )
+        {
             continue;
         }
-        
-        // Look for .so files in current directory
-        if (S_ISREG(st.st_mode) && filename.size() > 3 && 
-            filename.substr(filename.size() - 3) == ".so") {
-            files.push_back(full_path);
+
+        if( S_ISREG( st.st_mode ) && filename.size() > 3 && filename.substr( filename.size() - 3 ) == ".so" )
+        {
+            files.push_back( full_path );
         }
-        // Also recurse into subdirectories (for instrument packages)
-        // e.g., /opt/MagAOX/lib/xwctk-plugins/myinstrument/libmyinstrument_schemas.so
-        else if (S_ISDIR(st.st_mode)) {
-            auto subdir_files = discoverPluginFiles(full_path);
-            files.insert(files.end(), subdir_files.begin(), subdir_files.end());
+        else if( S_ISDIR( st.st_mode ) ) // one subfolder per app package
+        {
+            auto sub = discoverPluginFiles( full_path );
+            files.insert( files.end(), sub.begin(), sub.end() );
         }
     }
-    
-    closedir(dir);
+    closedir( dir );
+
+    std::sort( files.begin(), files.end() ); // same load order on every machine
     return files;
 }
 
-int LogPluginLoader::registerPluginTypes(LoadedPlugin* loaded)
+int LogPluginLoader::registerPluginTypes( LoadedPlugin *loaded )
 {
-    if (!loaded || !loaded->plugin) {
-        return 0;
-    }
-    
-    LogSchemaPlugin* plugin = loaded->plugin;
-    uint32_t num_types = plugin->numTypes();
-    int registered = 0;
-    
-    for (uint32_t i = 0; i < num_types; ++i) {
-        const LogSchemaTypeHandler* handler = plugin->getType(i);
-        if (!handler) {
-            std::cerr << __FILE__ << " " << __LINE__ << " Warning: Plugin " << plugin->pluginName()
-                      << " returned nullptr for type index " << i << std::endl;
+    LogSchemaPlugin *plugin     = loaded->plugin;
+    int              registered = 0;
+
+    for( uint32_t i = 0; i < plugin->numTypes(); ++i )
+    {
+        const LogSchemaTypeHandler *handler = plugin->getType( i );
+        if( !handler )
+        {
             continue;
         }
-        
-        uint32_t code = handler->logCode();
-        
-        // Check for duplicate codes
-        if (m_typeRegistry.find(code) != m_typeRegistry.end()) {
-            std::cerr << __FILE__ << " " << __LINE__ << " Warning: Plugin " << plugin->pluginName()
-                      << " type '" << handler->typeName() << "' (code " << code
-                      << ") conflicts with existing registration. Skipping." << std::endl;
+
+        flatlogs::eventCodeT code = handler->logCode();
+        std::string          name = handler->typeName();
+        std::string          clash;
+
+        if( logCodeValidCore( code ) )
+        {
+            clash = "its event code " + std::to_string( code ) + " is the core type " + eventCodeName( code );
+        }
+        else if( eventCodeCore( name ) != eventCodes::UNKNOWN )
+        {
+            clash = "its name is a core type";
+        }
+        else if( m_byCode.count( code ) )
+        {
+            clash = "its event code " + std::to_string( code ) + " is already used by " + m_byCode[code]->typeName();
+        }
+        else if( m_byName.count( name ) )
+        {
+            clash = "its name is already used by another plugin";
+        }
+
+        if( !clash.empty() )
+        {
+            std::cerr << "XWCToolkit log plugins: " << loaded->path << ": type " << name << " skipped: " << clash
+                      << "\n";
             continue;
         }
-        
-        // Register the type
-        m_typeRegistry[code] = std::make_pair(loaded, handler);
-        registered++;
+
+        m_byCode[code] = handler;
+        m_byName[name] = handler;
+        ++registered;
     }
-    
+
     return registered;
+}
+
+LogPluginLoader &getPluginLoader()
+{
+    static LogPluginLoader loader;
+    static const bool      loaded = []() {
+        loader.loadPlugins();
+        return true;
+    }();
+    (void)loaded;
+    return loader;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Called from the default case of the core's generated log functions (logPluginHooks.hpp)
+
+namespace
+{
+const LogSchemaTypeHandler *handlerFor( flatlogs::bufferPtrT &buffer )
+{
+    return getPluginLoader().getTypeHandler( flatlogs::logHeader::eventCode( buffer ) );
+}
+} // namespace
+
+std::ostream &pluginStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer )
+{
+    if( auto h = handlerFor( buffer ) )
+    {
+        return h->stdFormat( ios, buffer );
+    }
+    return ios << "Unknown log type: " << flatlogs::logHeader::eventCode( buffer ) << "\n";
+}
+
+std::ostream &pluginShortStdFormat( std::ostream &ios, const std::string &appName, flatlogs::bufferPtrT &buffer )
+{
+    if( auto h = handlerFor( buffer ) )
+    {
+        return h->shortStdFormat( ios, appName, buffer );
+    }
+    return ios << "Unknown log type: " << flatlogs::logHeader::eventCode( buffer ) << "\n";
+}
+
+std::ostream &pluginMinStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer )
+{
+    if( auto h = handlerFor( buffer ) )
+    {
+        return h->minStdFormat( ios, buffer );
+    }
+    return ios << "Unknown log type: " << flatlogs::logHeader::eventCode( buffer ) << "\n";
+}
+
+bool pluginTypeSchema( flatlogs::eventCodeT ec, std::string &name, const uint8_t *&schema, unsigned int &schemaLen )
+{
+    auto h = getPluginLoader().getTypeHandler( ec );
+    if( !h )
+    {
+        return false;
+    }
+    name      = h->typeName();
+    schema    = h->binarySchema();
+    schemaLen = h->binarySchemaLength();
+    return true;
+}
+
+bool logPluginVerify( flatlogs::eventCodeT ec, flatlogs::bufferPtrT &buffer, flatlogs::msgLenT len )
+{
+    if( auto h = getPluginLoader().getTypeHandler( ec ) )
+    {
+        return h->verify( buffer, len );
+    }
+    std::cerr << "Unknown log type: " << ec << "\n";
+    return false;
+}
+
+bool logPluginCodeValid( flatlogs::eventCodeT ec )
+{
+    return getPluginLoader().hasType( ec );
+}
+
+std::string logPluginEventCodeName( flatlogs::eventCodeT ec )
+{
+    auto h = getPluginLoader().getTypeHandler( ec );
+    return h ? std::string( h->typeName() ) : std::string();
+}
+
+flatlogs::eventCodeT logPluginEventCode( const std::string &name )
+{
+    auto h = getPluginLoader().getTypeHandler( name );
+    return h ? h->logCode() : eventCodes::UNKNOWN;
+}
+
+logMetaDetail logPluginMemberAccessor( flatlogs::eventCodeT ec, const std::string &memberName )
+{
+    if( auto h = getPluginLoader().getTypeHandler( ec ) )
+    {
+        return h->memberAccessor( memberName );
+    }
+    std::cerr << "Missing logMemberAccessor case entry for " << ec << ": " << memberName << '\n';
+    return logMetaDetail();
 }
 
 } // namespace logger

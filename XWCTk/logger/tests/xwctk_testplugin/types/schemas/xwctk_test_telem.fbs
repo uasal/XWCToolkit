@@ -1,0 +1,12 @@
+// Schema of XWCToolkit's test plugin type xwctk_test_telem.
+namespace MagAOX.logger;
+
+table Xwctk_test_telem_fb
+{
+   /// a number
+   value:float;
+   /// a label
+   label:string;
+}
+
+root_type Xwctk_test_telem_fb;
