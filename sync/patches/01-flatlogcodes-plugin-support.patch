@@ -1,0 +1,560 @@
+XWCToolkit's change to MagAOX's log-code generator, flatlogcodes (lib/flatlogs/src/flatlogcodes.cpp).
+
+- Optional arguments [output_dir] [guard_prefix]. With a prefix, the generated headers have their own header
+  guards and function names, and an extra header logPluginTypes.hpp, so that an app package can generate its
+  log types alongside the core's (cmake/XWCTkLogPlugin.cmake uses this).
+- In the core's generated functions (logStdFormat, logShortStdFormat, logMinStdFormat, logJsonFormat,
+  logVerify, logCodeValid, eventCode, eventCodeName, logMemberAccessor), the default case for codes that are
+  not core types calls XWCTk/logger/logPluginHooks.hpp, which asks the loaded log plugins.
+
+diff --git a/lib/flatlogs/src/flatlogcodes.cpp b/lib/flatlogs/src/flatlogcodes.cpp
+index 786e0683..9f50739a 100644
+--- a/lib/flatlogs/src/flatlogcodes.cpp
++++ b/lib/flatlogs/src/flatlogcodes.cpp
+@@ -199,7 +199,8 @@ std::string stoup( const std::string & in)
+ 
+ /// Write the logCodes.hpp header
+ int emitLogCodes( const std::string & fileName,
+-                  std::map<uint16_t, typeSchemaPair> & logCodes
++                  std::map<uint16_t, typeSchemaPair> & logCodes,
++                  const std::string & guardPrefix = ""  ///< [in] Optional prefix for header guards and function names
+                 )
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+@@ -207,9 +208,14 @@ int emitLogCodes( const std::string & fileName,
+    std::ofstream fout;
+    fout.open(fileName);
+ 
+-   fout << "#ifndef logger_logCodes_hpp\n";
+-   fout << "#define logger_logCodes_hpp\n";
++   // Build header guard with optional prefix
++   std::string guardName = guardPrefix.empty() ? "logger_logCodes_hpp" : guardPrefix + "_logger_logCodes_hpp";
++
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
+    fout << "#include <flatlogs/flatlogs.hpp>\n";
++   // XWCToolkit: in the core's generated functions, codes that are not core types are handed to plugins
++   if(guardPrefix.empty()) fout << "#include \"../logPluginHooks.hpp\"\n";
+    fout << "namespace MagAOX\n";
+    fout << "{\n";
+    fout << "namespace logger\n";
+@@ -221,11 +227,20 @@ int emitLogCodes( const std::string & fileName,
+       {
+          fout << "   constexpr static flatlogs::eventCodeT " << stoup(it->second.type) << " = " << it->first <<";\n";
+       }
+-      fout << "   constexpr static flatlogs::eventCodeT UNKNOWN = " << std::numeric_limits<flatlogs::eventCodeT>::max()  <<";\n";
++      // UNKNOWN is a sentinel for "lookup failed" - only define in core library (no guard prefix), otherwise would get redefine error
++      if(guardPrefix.empty())
++      {
++         fout << "   constexpr static flatlogs::eventCodeT UNKNOWN = " << std::numeric_limits<flatlogs::eventCodeT>::max() << ";\n";
++      }
+    fout << "}\n";
+    fout << '\n';
++
++   // Function name with optional prefix for disambiguation
++   std::string funcPrefix = guardPrefix.empty() ? "" : guardPrefix + "_";
++
+    fout << "inline\n";
+-   fout << "flatlogs::eventCodeT eventCode( const std::string & cn /**< [in] the code name to convert */)\n";
++   // XWCToolkit: the core's lookup is eventCodeCore (core types only); eventCode also asks the plugins
++   fout << "flatlogs::eventCodeT " << funcPrefix << (guardPrefix.empty() ? "eventCodeCore" : "eventCode") << "( const std::string & cn /**< [in] the code name to convert */)\n";
+    fout << "{\n";
+    it = logCodes.begin();
+    fout << "    if(cn == \"" << it->second.type << "\" )\n";
+@@ -243,13 +258,32 @@ int emitLogCodes( const std::string & fileName,
+    }
+    fout << "    else\n";
+    fout << "    {\n";
+-   fout << "        return eventCodes::UNKNOWN;\n";
++   // For external packages (i.e. when guard prefix provided), use numeric value since UNKNOWN is defined in XWCTk core
++   if(!guardPrefix.empty())
++   {
++      fout << "        return " << std::numeric_limits<flatlogs::eventCodeT>::max() << "; // UNKNOWN\n";
++   }
++   else
++   {
++      fout << "        return eventCodes::UNKNOWN;\n";
++   }
+    fout << "    }\n";
+-   fout << "} // flatlogs::eventCodeT eventCode(const std::string &)\n";
++   fout << "} // flatlogs::eventCodeT " << funcPrefix << "eventCode(const std::string &)\n";
++   if(guardPrefix.empty())
++   {
++      fout << '\n';
++      fout << "inline\n";
++      fout << "flatlogs::eventCodeT eventCode( const std::string & cn /**< [in] the code name to convert */)\n";
++      fout << "{\n";
++      fout << "    flatlogs::eventCodeT ec = eventCodeCore(cn);\n";
++      fout << "    if(ec != eventCodes::UNKNOWN) return ec;\n";
++      fout << "    return logPluginEventCode(cn);\n";
++      fout << "}\n";
++   }
+ 
+    fout << '\n';
+    fout << "inline\n";
+-   fout << "std::string eventCodeName( flatlogs::eventCodeT ec/**< [in] the code to convert to its name */)\n";
++   fout << "std::string " << funcPrefix << "eventCodeName( flatlogs::eventCodeT ec/**< [in] the code to convert to its name */)\n";
+    fout << "{\n";
+    it = logCodes.begin();
+    fout << "    if(ec == eventCodes::" << stoup(it->second.type) << " )\n";
+@@ -267,9 +301,14 @@ int emitLogCodes( const std::string & fileName,
+    }
+    fout << "    else\n";
+    fout << "    {\n";
++   if(guardPrefix.empty())
++   {
++      fout << "        std::string pluginName = logPluginEventCodeName(ec);\n";
++      fout << "        if(!pluginName.empty()) return pluginName;\n";
++   }
+    fout << "        return \"unknown event code\";\n";
+    fout << "    }\n";
+-   fout << "} // std::string eventCodeName(flatlogs::eventCodeT)\n";
++   fout << "} // std::string " << funcPrefix << "eventCodeName(flatlogs::eventCodeT)\n";
+    fout << '\n';
+ 
+    fout << "}\n";
+@@ -280,9 +319,10 @@ int emitLogCodes( const std::string & fileName,
+    return 0;
+ }
+ 
+-/// Write the logCodes.hpp header
++/// Write the logMemberAccessor.hpp header
+ int emitLogMemberAccessor( const std::string & fileName,
+-                  std::map<uint16_t, typeSchemaPair> & logCodes
++                  std::map<uint16_t, typeSchemaPair> & logCodes,
++                  const std::string & guardPrefix = ""  ///< [in] Optional prefix for header guards
+                 )
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+@@ -290,16 +330,21 @@ int emitLogMemberAccessor( const std::string & fileName,
+    std::ofstream fout;
+    fout.open(fileName);
+ 
+-   fout << "#ifndef logger_logMemberAccessor_hpp\n";
+-   fout << "#define logger_logMemberAccessor_hpp\n";
++   std::string guardName = guardPrefix.empty() ? "logger_logMemberAccessor_hpp" : guardPrefix + "_logger_logMemberAccessor_hpp";
++   std::string funcPrefix = guardPrefix.empty() ? "" : guardPrefix + "_";
++
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
+    fout << "#include <flatlogs/flatlogs.hpp>\n";
+    fout << "#include \"logTypes.hpp\"\n";
++   // XWCToolkit: in the core's generated functions, codes that are not core types are handed to plugins
++   if(guardPrefix.empty()) fout << "#include \"../logPluginHooks.hpp\"\n";
+    fout << "namespace MagAOX\n";
+    fout << "{\n";
+    fout << "namespace logger\n";
+    fout << "{\n\n";
+    fout << "inline\n";
+-   fout << "logMetaDetail logMemberAccessor( flatlogs::eventCodeT ec,\n";
++   fout << "logMetaDetail " << funcPrefix << "logMemberAccessor( flatlogs::eventCodeT ec,\n";
+    fout << "                                 const std::string & memberName\n";
+    fout << "                               )\n";
+    fout << "{\n";
+@@ -311,8 +356,15 @@ int emitLogMemberAccessor( const std::string & fileName,
+    fout << "            return " << it->second.type << "::getAccessor( memberName );\n";
+    }
+    fout << "        default:\n";
++   if(guardPrefix.empty())
++   {
++      fout << "            return logPluginMemberAccessor( ec, memberName );\n";
++   }
++   else
++   {
+    fout << "            std::cerr << \"Missing logMemberAccessor case entry for \" << ec << \": \" << memberName << '\\n';\n";
+    fout << "            return logMetaDetail();\n";
++   }
+    fout << "    }\n";
+    fout << "}\n";
+    fout << "}\n";
+@@ -325,7 +377,8 @@ int emitLogMemberAccessor( const std::string & fileName,
+ 
+ ///Write the logStdFormat.hpp header.
+ int emitStdFormatHeader( const std::string & fileName,
+-                         std::map<uint16_t, typeSchemaPair> & logCodes
++                         std::map<uint16_t, typeSchemaPair> & logCodes,
++                         const std::string & guardPrefix = ""  ///< [in] Optional prefix for header guards
+                        )
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+@@ -335,13 +388,17 @@ int emitStdFormatHeader( const std::string & fileName,
+    std::ofstream fout;
+    fout.open(fileName);
+ 
++   std::string guardName = guardPrefix.empty() ? "logger_logStdFormat_hpp" : guardPrefix + "_logger_logStdFormat_hpp";
++   std::string funcPrefix = guardPrefix.empty() ? "" : guardPrefix + "_";
+ 
+-   fout << "#ifndef logger_logStdFormat_hpp\n";
+-   fout << "#define logger_logStdFormat_hpp\n";
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
+ 
+    fout << "#include <flatlogs/flatlogs.hpp>\n";
+ 
+    fout << "#include \"logTypes.hpp\"\n";
++   // XWCToolkit: in the core's generated functions, codes that are not core types are handed to plugins
++   if(guardPrefix.empty()) fout << "#include \"../logPluginHooks.hpp\"\n";
+ 
+    ///\todo Need to allow specification of the namespaces
+    fout << "namespace MagAOX\n";
+@@ -350,7 +407,7 @@ int emitStdFormatHeader( const std::string & fileName,
+    fout << "{\n";
+ 
+    fout << "template<class iosT>\n";
+-   fout << "iosT & logStdFormat( iosT & ios,\n";
++   fout << "iosT & " << funcPrefix << "logStdFormat( iosT & ios,\n";
+    fout << "                     flatlogs::bufferPtrT & buffer )\n";
+    fout << "{\n";
+    fout << "   flatlogs::eventCodeT ec;\n";
+@@ -364,8 +421,15 @@ int emitStdFormatHeader( const std::string & fileName,
+       fout << "         return flatlogs::stdFormat<" << it->second.type << ">(ios, buffer);\n";
+    }
+       fout << "      default:\n";
++      if(guardPrefix.empty())
++      {
++         fout << "         return logPluginStdFormat( ios, buffer );\n";
++      }
++      else
++      {
+       fout << "         ios << \"Unknown log type: \" << ec << \"\\n\";\n";
+       fout << "         return ios;\n";
++      }
+    fout << "   }\n";
+    fout << "}\n";
+ 
+@@ -373,7 +437,7 @@ int emitStdFormatHeader( const std::string & fileName,
+    it = logCodes.begin();
+ 
+    fout << "template<class iosT>\n";
+-   fout << "iosT & logShortStdFormat( iosT & ios,\n";
++   fout << "iosT & " << funcPrefix << "logShortStdFormat( iosT & ios,\n";
+    fout << "                          const std::string & appName,\n";
+    fout << "                          flatlogs::bufferPtrT & buffer )\n";
+    fout << "{\n";
+@@ -388,8 +452,15 @@ int emitStdFormatHeader( const std::string & fileName,
+       fout << "         return flatlogs::stdShortFormat<" << it->second.type << ">(ios, appName, buffer);\n";
+    }
+       fout << "      default:\n";
++      if(guardPrefix.empty())
++      {
++         fout << "         return logPluginShortStdFormat( ios, appName, buffer );\n";
++      }
++      else
++      {
+       fout << "         ios << \"Unknown log type: \" << ec << \"\\n\";\n";
+       fout << "         return ios;\n";
++      }
+    fout << "   }\n";
+    fout << "}\n";
+ 
+@@ -398,7 +469,7 @@ int emitStdFormatHeader( const std::string & fileName,
+    it = logCodes.begin();
+ 
+    fout << "template<class iosT>\n";
+-   fout << "iosT & logMinStdFormat( iosT & ios,\n";
++   fout << "iosT & " << funcPrefix << "logMinStdFormat( iosT & ios,\n";
+    fout << "                        flatlogs::bufferPtrT & buffer )\n";
+    fout << "{\n";
+    fout << "   flatlogs::eventCodeT ec;\n";
+@@ -412,15 +483,22 @@ int emitStdFormatHeader( const std::string & fileName,
+       fout << "         return flatlogs::minFormat<" << it->second.type << ">(ios, buffer);\n";
+    }
+       fout << "      default:\n";
++      if(guardPrefix.empty())
++      {
++         fout << "         return logPluginMinStdFormat( ios, buffer );\n";
++      }
++      else
++      {
+       fout << "         ios << \"Unknown log type: \" << ec << \"\\n\";\n";
+       fout << "         return ios;\n";
++      }
+    fout << "   }\n";
+    fout << "}\n";
+ 
+    it = logCodes.begin();
+ 
+    fout << "template<class iosT>\n";
+-   fout << "iosT & logJsonFormat( iosT & ios,\n";
++   fout << "iosT & " << funcPrefix << "logJsonFormat( iosT & ios,\n";
+    fout << "                        flatlogs::bufferPtrT & buffer )\n";
+    fout << "{\n";
+ 
+@@ -442,8 +520,15 @@ int emitStdFormatHeader( const std::string & fileName,
+       }
+    }
+       fout << "      default:\n";
++      if(guardPrefix.empty())
++      {
++         fout << "         return logPluginJsonFormat<flatbuffer_log>( ios, buffer );\n";
++      }
++      else
++      {
+       fout << "         ios << \"Unknown log type: \" << ec << \"\\n\";\n";
+       fout << "         return ios;\n";
++      }
+    fout << "   }\n";
+    fout << "}\n";
+ 
+@@ -459,7 +544,8 @@ int emitStdFormatHeader( const std::string & fileName,
+ 
+ ///Write the logVerify.hpp header.
+ int emitVerifyHeader( const std::string & fileName,
+-                      std::map<uint16_t, typeSchemaPair> & logCodes
++                      std::map<uint16_t, typeSchemaPair> & logCodes,
++                      const std::string & guardPrefix = ""  ///< [in] Optional prefix for header guards
+                     )
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+@@ -469,20 +555,24 @@ int emitVerifyHeader( const std::string & fileName,
+    std::ofstream fout;
+    fout.open(fileName);
+ 
++   std::string guardName = guardPrefix.empty() ? "logger_logVerify_hpp" : guardPrefix + "_logger_logVerify_hpp";
++   std::string funcPrefix = guardPrefix.empty() ? "" : guardPrefix + "_";
+ 
+-   fout << "#ifndef logger_logVerify_hpp\n";
+-   fout << "#define logger_logVerify_hpp\n";
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
+ 
+    fout << "#include <flatlogs/flatlogs.hpp>\n";
+ 
+    fout << "#include \"logTypes.hpp\"\n";
++   // XWCToolkit: in the core's generated functions, codes that are not core types are handed to plugins
++   if(guardPrefix.empty()) fout << "#include \"../logPluginHooks.hpp\"\n";
+ 
+    ///\todo Need to allow specification of the namespaces
+    fout << "namespace MagAOX\n";
+    fout << "{\n";
+    fout << "namespace logger\n";
+    fout << "{\n";
+-   fout << "inline bool logVerify( flatlogs::eventCodeT ec,\n";
++   fout << "inline bool " << funcPrefix << "logVerify( flatlogs::eventCodeT ec,\n";
+    fout << "                       flatlogs::bufferPtrT & buffer,\n";
+    fout << "                       flatlogs::msgLenT len )\n";
+    fout << "{\n";
+@@ -494,8 +584,15 @@ int emitVerifyHeader( const std::string & fileName,
+       fout << "         return " << it->second.type << "::verify(buffer, len);\n";
+    }
+       fout << "      default:\n";
++      if(guardPrefix.empty())
++      {
++         fout << "         return logPluginVerify( ec, buffer, len );\n";
++      }
++      else
++      {
+       fout << "         std::cerr << \"Unknown log type: \" << ec << \"\\n\";\n";
+       fout << "         return false;\n";
++      }
+    fout << "   }\n";
+    fout << "}\n";
+ 
+@@ -510,9 +607,10 @@ int emitVerifyHeader( const std::string & fileName,
+    return 0;
+ }
+ 
+-///Write the logVerify.hpp header.
++///Write the logCodeValid.hpp header.
+ int emitCodeValidHeader( const std::string & fileName,
+-                         std::map<uint16_t, typeSchemaPair> & logCodes
++                         std::map<uint16_t, typeSchemaPair> & logCodes,
++                         const std::string & guardPrefix = ""  ///< [in] Optional prefix for header guards
+                        )
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+@@ -522,20 +620,25 @@ int emitCodeValidHeader( const std::string & fileName,
+    std::ofstream fout;
+    fout.open(fileName);
+ 
++   std::string guardName = guardPrefix.empty() ? "logger_logCodeValid_hpp" : guardPrefix + "_logger_logCodeValid_hpp";
++   std::string funcPrefix = guardPrefix.empty() ? "" : guardPrefix + "_";
+ 
+-   fout << "#ifndef logger_logCodeValid_hpp\n";
+-   fout << "#define logger_logCodeValid_hpp\n";
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
+ 
+    fout << "#include <flatlogs/flatlogs.hpp>\n";
+ 
+    fout << "#include \"logTypes.hpp\"\n";
++   // XWCToolkit: in the core's generated functions, codes that are not core types are handed to plugins
++   if(guardPrefix.empty()) fout << "#include \"../logPluginHooks.hpp\"\n";
+ 
+    ///\todo Need to allow specification of the namespaces
+    fout << "namespace MagAOX\n";
+    fout << "{\n";
+    fout << "namespace logger\n";
+    fout << "{\n";
+-   fout << "inline bool logCodeValid( flatlogs::eventCodeT ec)\n";
++   // XWCToolkit: the core's switch is logCodeValidCore (core types only); logCodeValid also asks the plugins
++   fout << "inline bool " << funcPrefix << (guardPrefix.empty() ? "logCodeValidCore" : "logCodeValid") << "( flatlogs::eventCodeT ec)\n";
+    fout << "{\n";
+    fout << "   switch(ec)\n";
+    fout << "   {\n";
+@@ -548,12 +651,20 @@ int emitCodeValidHeader( const std::string & fileName,
+       fout << "         return false;\n";
+    fout << "   }\n";
+    fout << "}\n";
++   if(guardPrefix.empty())
++   {
++      fout << "inline bool logCodeValid( flatlogs::eventCodeT ec)\n";
++      fout << "{\n";
++      fout << "   if(logCodeValidCore(ec)) return true;\n";
++      fout << "   return logPluginCodeValid(ec);\n";
++      fout << "}\n";
++   }
+ 
+ 
+    fout << "}\n"; //namespace logger
+    fout << "}\n"; //namespace MagAOX
+ 
+-   fout << "#endif\n"; //logger_logVerify_hpp
++   fout << "#endif\n"; //logger_logCodeValid_hpp
+ 
+    fout.close();
+ 
+@@ -562,7 +673,8 @@ int emitCodeValidHeader( const std::string & fileName,
+ 
+ /// Write the logTypes.hpp header
+ int emitLogTypes( const std::string & fileName,
+-                  std::map<uint16_t, typeSchemaPair> & logCodes
++                  std::map<uint16_t, typeSchemaPair> & logCodes,
++                  const std::string & guardPrefix = ""  ///< [in] Optional prefix for header guards
+                 )
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+@@ -572,8 +684,10 @@ int emitLogTypes( const std::string & fileName,
+    std::ofstream fout;
+    fout.open(fileName);
+ 
+-   fout << "#ifndef logger_logTypes_hpp\n";
+-   fout << "#define logger_logTypes_hpp\n";
++   std::string guardName = guardPrefix.empty() ? "logger_logTypes_hpp" : guardPrefix + "_logger_logTypes_hpp";
++
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
+    fout << "#include \"logCodes.hpp\"\n";
+    for(; it!=logCodes.end(); ++it)
+    {
+@@ -585,6 +699,56 @@ int emitLogTypes( const std::string & fileName,
+    return 0;
+ }
+ 
++/// XWCToolkit: write logPluginTypes.hpp, which adds every type of an app package to its plugin (see plugin.hpp).
++/** Only written for an app package (when a prefix is given). The package's binarySchemata.inc must be in the
++  * same folder, and XWCTk/logger/plugin.hpp must be included before this header.
++  */
++int emitPluginTypes( const std::string & fileName,
++                     std::map<uint16_t, typeSchemaPair> & logCodes,
++                     const std::string & guardPrefix
++                   )
++{
++   std::ofstream fout;
++   fout.open(fileName);
++
++   std::string guardName = guardPrefix + "_logger_logPluginTypes_hpp";
++   std::string schemaNamespace = guardPrefix + "_logPluginSchemata";
++
++   fout << "#ifndef " << guardName << "\n";
++   fout << "#define " << guardName << "\n";
++   fout << "#include \"logTypes.hpp\"\n";
++   fout << "namespace " << schemaNamespace << "\n";
++   fout << "{\n";
++   fout << "#include \"binarySchemata.inc\"\n";
++   fout << "}\n";
++   fout << "namespace MagAOX\n";
++   fout << "{\n";
++   fout << "namespace logger\n";
++   fout << "{\n";
++   fout << "inline void " << guardPrefix << "_addPluginTypes( LogSchemaPluginList & plugin )\n";
++   fout << "{\n";
++   for(auto it = logCodes.begin(); it != logCodes.end(); ++it)
++   {
++      if(it->second.schema == "empty_log")
++      {
++         fout << "   plugin.add<" << it->second.type << ">(\"" << it->second.type << "\");\n";
++      }
++      else
++      {
++         fout << "   plugin.add<" << it->second.type << ">(\"" << it->second.type << "\", reinterpret_cast<const uint8_t *>("
++              << schemaNamespace << "::" << it->second.schema << "_bfbs), "
++              << schemaNamespace << "::" << it->second.schema << "_bfbs_len);\n";
++      }
++   }
++   fout << "}\n";
++   fout << "}\n";
++   fout << "}\n";
++   fout << "#endif\n";
++
++   fout.close();
++   return 0;
++}
++
+ ///Write binarySchemataDeclarations.inc
+ int emitBinarySchemataDeclarations( const std::string & fileName,
+                                     std::set<std::string> & schemas
+@@ -603,16 +767,41 @@ int emitBinarySchemataDeclarations( const std::string & fileName,
+    return 0;
+ }
+ 
++void printUsage(const char* progName)
++{
++   std::cerr << "Usage: " << progName << " [output_dir] [guard_prefix]\n";
++   std::cerr << "  output_dir:   Optional directory for generated files (default: current dir)\n";
++   std::cerr << "  guard_prefix: Optional prefix for header guards to avoid conflicts\n";
++   std::cerr << "                (e.g., 'escapps' produces escapps_logger_logCodes_hpp)\n";
++   std::cerr << "\nExample:\n";
++   std::cerr << "  " << progName << " build/logger escapps\n";
++}
++
+ ///\todo needs to make generated directory
+-int main()
++int main(int argc, char* argv[])
+ {
+    typedef std::map<uint16_t, typeSchemaPair> mapT;
+    typedef std::set<std::string> setT;
+ 
++   // Default directories (relative to working directory)
+    std::string generatedDir = "generated";
+    std::string schemaDir = "types/schemas";
+-
+    std::string schemaGeneratedDir = "types/generated";
++   std::string guardPrefix = "";  // Optional prefix for header guards
++
++   // Optional: output directory prefix from command line
++   if(argc > 1)
++   {
++      std::string outDir = argv[1];
++      generatedDir = outDir + "/generated";
++      schemaGeneratedDir = outDir + "/types/generated";
++   }
++
++   // Optional: guard prefix for header guards (to avoid conflicts between packages)
++   if(argc > 2)
++   {
++      guardPrefix = argv[2];
++   }
+ 
+    mkdir(generatedDir.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+    mkdir(schemaGeneratedDir.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+@@ -646,12 +835,13 @@ int main()
+       return -1;
+    }
+ 
+-   emitStdFormatHeader(stdFormatHeader, logCodes );
+-   emitVerifyHeader(verifyHeader, logCodes );
+-   emitLogCodes( logCodesHeader, logCodes );
+-   emitLogMemberAccessor(logMemberAccessorHeader, logCodes);
+-   emitLogTypes( logTypesHeader, logCodes );
+-   emitCodeValidHeader( logCodeValidHeader, logCodes);
++   emitStdFormatHeader(stdFormatHeader, logCodes, guardPrefix);
++   emitVerifyHeader(verifyHeader, logCodes, guardPrefix);
++   emitLogCodes(logCodesHeader, logCodes, guardPrefix);
++   emitLogMemberAccessor(logMemberAccessorHeader, logCodes, guardPrefix);
++   emitLogTypes(logTypesHeader, logCodes, guardPrefix);
++   emitCodeValidHeader(logCodeValidHeader, logCodes, guardPrefix);
++   if(!guardPrefix.empty()) emitPluginTypes(generatedDir + "/logPluginTypes.hpp", logCodes, guardPrefix);
+    emitBinarySchemataDeclarations( binarySchemataDeclarations, schemas );
+ 
+    std::string flatc = "flatc -o " + schemaGeneratedDir + " --cpp --reflect-types --reflect-names";

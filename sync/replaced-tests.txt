@@ -1,0 +1,10 @@
+# sync/replaced-tests.txt: MagAOX test files that also test left-out log types, so XWCToolkit leaves them out
+# (sync/exclude.txt) and keeps its own version with only the core test cases.
+# Format: <MagAOX path>  <XWCToolkit replacement>
+# Each sync lists the MagAOX changes to these files since the previous sync; regenerate the replacements
+# with sync/make_replaced_tests.py and include the result in that sync's update patch.
+libMagAOX/logger/tests/logMeta_test.cpp            XWCTk/logger/tests/xwctk_logMeta_test.cpp
+libMagAOX/logger/tests/pduTelemetry_test.cpp       XWCTk/logger/tests/xwctk_outletTelemetry_test.cpp
+libMagAOX/logger/tests/dmTimingTelemetry_test.cpp  XWCTk/logger/tests/xwctk_dmTimingTelemetry_test.cpp
+libMagAOX/app/dev/tests/telemeter_test.cpp         XWCTk/app/dev/tests/xwctk_telemeter_test.cpp
+libMagAOX/app/dev/tests/telemeter_test.hpp         XWCTk/app/dev/tests/xwctk_telemeter_test.hpp

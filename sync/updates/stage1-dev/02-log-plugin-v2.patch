@@ -1,0 +1,2366 @@
+Log plugins, version 2: app packages' log types are read, printed and checked by the core's tools. Replaces
+the version 1 plugin interface and loader on XWCToolkit main.
+
+- XWCTk/logger/plugin.hpp (XWCTK_PLUGIN_VERSION 2): for each of its log types, a plugin provides verify, the
+  three text formats, the binary schema (from which the calling program writes JSON) and, optionally, member
+  access. An adapter builds these from a log type's own functions.
+- XWCTk/logger/logPluginHooks.hpp: what the core's generated functions call for codes that are not core types
+  (sync/patches/01-flatlogcodes-plugin-support.patch, 02-logMeta-verify-plugin-types.patch).
+- Loader (logPluginLoader.hpp/.cpp): loads plugins from the folder in the environment variable
+  XWCTK_PLUGIN_PATH, then from the CMake setting XWCTK_PLUGIN_PATH (default /opt/MagAOX/plugins), in sorted
+  order; refuses a type whose code or name clashes with the core or an earlier plugin. Programs running
+  setuid ignore the environment variable, and load a plugin only if it and every folder above it, with
+  symbolic links resolved, are owned by root and writable only by root.
+- cmake/XWCTkLogPlugin.cmake, installed: xwctk_add_log_plugin(), with which an app package builds its log
+  types into a static library for its apps and a plugin for the core's tools, after checking their codes and
+  names against the core's. XWCToolkit installs its logCodes.dat and schemas for this.
+- Tests: the plugin interface and loader, and a test plugin built with xwctk_add_log_plugin().
+- README: app packages, cloned in /opt/MagAOX/apps by convention, and their log types (section 4);
+  XWCTK_PLUGIN_PATH.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index bebb24d2..c723d1ab 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -71,11 +71,6 @@ set(XWCTK_BIN_PATH "${XWCTK_PREFIX}/bin" CACHE PATH "Path to the binaries direct
+ set(XWCTK_APPS_PATH "${XWCTK_PREFIX}/apps" CACHE PATH "Path to apps directory")
+ set(XWCTK_PLUGIN_PATH "${XWCTK_PREFIX}/plugins" CACHE PATH "Path to telemetry schema plugins directory. External applications should install telemetry schema plugins to this directory.")
+ 
+-# Event code ranges for conflict prevention
+-# XWCTk reserves codes 0-20999. External packages must use 21000+
+-set(XWCTK_EVENT_CODE_MAX_RESERVED 20999 CACHE STRING "Maximum event code reserved for XWCTk core library")
+-set(XWCTK_EVENT_CODE_MIN_EXTERNAL 21000 CACHE STRING "Minimum event code for external packages (must be > MAX_RESERVED)")
+-
+ set(MILK_PATH "${PREFIX}/milk-1.03.00" CACHE PATH "Path to milk directory")
+ set(MXLIB_PATH "${PREFIX}/lib" CACHE PATH "Path to mxlib lib directory")
+ 
+@@ -222,6 +217,15 @@ install(CODE "
+     list(APPEND CMAKE_INSTALL_MANIFEST_FILES \"\${_xwctk_xctrl}\")
+ " COMPONENT utilities)
+ 
++# xwctk_add_log_plugin(): how app packages build their log types into a plugin (cmake/XWCTkLogPlugin.cmake).
++# Installed with XWCToolkit; XWCToolkit's own tests build a test plugin with it.
++set(XWCTk_LOGCODES_FILE "${CMAKE_CURRENT_SOURCE_DIR}/XWCTk/logger/logCodes.dat")
++set(XWCTk_FLATLOGCODES "$<TARGET_FILE:flatlogcodes>")
++set(XWCTk_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
++set(XWCTk_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
++set(XWCTk_PLUGIN_DIR "${XWCTK_PLUGIN_PATH}")
++include(XWCTkLogPlugin)
++
+ # Tests - controlled by BUILD_TESTING (from CTest, default ON)
+ # Disable with: cmake -DBUILD_TESTING=OFF ..
+ if(BUILD_TESTING)
+diff --git a/Config.cmake.in b/Config.cmake.in
+index e878172e..f3734ff3 100644
+--- a/Config.cmake.in
++++ b/Config.cmake.in
+@@ -17,14 +17,14 @@ set(XWCTk_APPS_DIR "@XWCTK_APPS_PATH@")
+ # Installation directory for telemetry schema plugins from external applications
+ set(XWCTk_PLUGIN_DIR "@XWCTK_PLUGIN_PATH@")
+ 
+-# Event code range reserved for XWCTk core library
+-# External packages MUST use codes >= XWCTk_EVENT_CODE_MIN_EXTERNAL
+-set(XWCTk_EVENT_CODE_MAX_RESERVED @XWCTK_EVENT_CODE_MAX_RESERVED@)
+-set(XWCTk_EVENT_CODE_MIN_EXTERNAL @XWCTK_EVENT_CODE_MIN_EXTERNAL@)
+-
+ # CMake utility scripts directory (for GenerateBinarySchemata.cmake, etc.)
+ set(XWCTk_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+ 
++# For xwctk_add_log_plugin(), which app packages use to build their log types into a plugin
++set(XWCTk_LOGCODES_FILE "${PACKAGE_PREFIX_DIR}/share/XWCTk/logger/logCodes.dat")
++find_program(XWCTk_FLATLOGCODES flatlogcodes HINTS "${PACKAGE_PREFIX_DIR}/bin" NO_DEFAULT_PATH REQUIRED)
++include("${CMAKE_CURRENT_LIST_DIR}/XWCTkLogPlugin.cmake")
++
+ # For app packages' tests: Catch2's shared main, as MagAOX's app tests are built (include/XWCTk/tests also holds
+ # catch2/, testXWC.hpp, testMacrosINDI.hpp and outletAppTest.hpp)
+ set(XWCTk_TEST_MAIN "${PACKAGE_PREFIX_DIR}/include/XWCTk/tests/testMain.cpp")
+diff --git a/README.md b/README.md
+index fab3b88d..2e1ea791 100644
+--- a/README.md
++++ b/README.md
+@@ -74,6 +74,7 @@ The following options are available on build. They do not need to be set, but ca
+ | `XWCTK_PREFIX`              | `/opt/MagAOX`            | Base directory for MagAOX vendor, packages, configs, drivers, apps & logs |
+ | `PREFIX`                    | `/usr/local`             | Default system installation path |
+ | `XWCTK_APPS_PATH`           | `/opt/MagAOX/apps`       | Where app packages are cloned, by convention (any folder works) |
++| `XWCTK_PLUGIN_PATH`         | `/opt/MagAOX/plugins`    | Where app packages install their log plugins, and where programs look for them |
+ | `MILK_PATH`                 | `${PREFIX}/milk-1.03.00` | Path to the milk directory |
+ | `MXLIB_PATH`                | `${PREFIX}/lib`          | Path to the mxlib lib directory |
+ | `INGR_LIB_PATH`             | `${PREFIX}/lib`          | Path to the instGraph lib |
+@@ -110,50 +111,26 @@ Each utility in this list from `cursesINDI` to `xindiserver` can be left out wit
+ 
+ Note the difference between the `apps` and `utils` components, is that upon install MagAO-X Applications get setuid, whereas the utilities do not.
+ 
+-## 4. Adding apps
+-
+-Copy the template repository [XWCTkapps](https://github.com/uasal/XWCTkapps) as a new repository. To add a new app to this new repository, copy the templateCtrl folder and follow the instructions in the templateCtrl's README.md. Each app folder implements a single app. See [ESCapps](https://github.com/uasal/ESCapps/) for an example.
+-
+-### External Telemetry Types (Plugin System)
+-External app packages register telemetry types via a single instrumentation plugin (.so).
+-
+-Key points — quick reference
+-- Event code ranges: `0..20999` reserved for XWCTk core. External packages MUST use codes >= `21000`.
+-- `eventCodes::UNKNOWN` (sentinel) / maximum code value: `65535` is reserved for unknown telemetry types.
+-- Each instrument publishes one plugin (.so) that registers all of that instrument's telemetry types.
+-- Plugins are installed under: `/opt/MagAOX/plugins/<InstrumentName>/` (controlled by `XWCTk_PLUGIN_DIR`).
+-- Use `flatlogcodes` with a guard prefix (e.g. your package name) to avoid header-guard collisions between instrument packages.
+-- Keep all instrument plugin types and their `logCodes.dat` in the same package so the single plugin can register them together.
+-
+-Files you will typically need to include in an instrument package that uses telemetry:
+-- `logger/types/schemas/*.fbs` — FlatBuffers schema files for all telemetry types.
+-- `logger/types/logCodes.dat` — list of type names and their numeric event codes (must be >= 21000).
+-- Generated headers from `flatc` and `flatlogcodes` (the latter produces `logCodes.hpp`/`logTypes.hpp` with a guard prefix to avoid header-guard collisions between packages).
+-- A single `logger/types/<instrument>_plugin.cpp` that instantiates one `LogSchemaPlugin` and registers `LogTypeHandlerAdapter<logT>` instances for each type.
+-
+-Minimal plugin example (recommended, adapter-based)
+-```cpp
+-#include <XWCTk/XWCTk/logger/plugin.hpp>
+-#include "../loggerIncludes.hpp"
+-
+-using namespace MagAOX::logger;
+-
+-class MyInstrumentPlugin : public LogSchemaPlugin {
+-    LogTypeHandlerAdapter<telem_mytype> m_mytypeHandler{"telem_mytype"};
+-public:
+-    const char* pluginName() const override { return "MyInstrument"; }
+-    const char* pluginVersion() const override { return "1.0.0"; }
+-    uint32_t numTypes() const override { return 1; }
+-    const LogSchemaTypeHandler* getType(uint32_t i) const override { return (i==0) ? &m_mytypeHandler : nullptr; }
+-    const LogSchemaTypeHandler* getTypeByCode(uint32_t c) const override { return (m_mytypeHandler.logCode() == c) ? &m_mytypeHandler : nullptr; }
+-};
+-
+-extern "C" {
+-    LogSchemaPlugin* create_schema_plugin() { return new MyInstrumentPlugin(); }
+-    void destroy_schema_plugin(LogSchemaPlugin* p) { delete p; }
+-    uint32_t get_schema_plugin_abi_version() { return XWCTK_PLUGIN_ABI_VERSION; }
+-}
+-```
++## 4. App packages
++
++Apps that are not part of XWCToolkit live in app packages, built against an installed XWCToolkit. Start a new
++package from the template repository [XWCTkapps](https://github.com/uasal/XWCTkapps): its README describes how to
++add apps and log types. See [ESCapps](https://github.com/uasal/ESCapps/) for an example. By convention packages
++are cloned in `/opt/MagAOX/apps` (`XWCTK_APPS_PATH`), which members of the group `magaox-dev` can write to; they
++can be cloned and built in any other folder too.
++
++### Log types of app packages (log plugins)
++
++A package's log types are built with the CMake function `xwctk_add_log_plugin()` (installed with XWCToolkit:
++`cmake/XWCTkLogPlugin.cmake`) into
++- a static library that the package's apps link, so that they write their log types, and
++- a plugin (`.so`), installed in `/opt/MagAOX/plugins/<package>/` (CMake setting `XWCTK_PLUGIN_PATH`), with which
++  XWCToolkit's tools (logdump, logsurgeon, ...) read, print and check the package's log entries.
++
++`xwctk_add_log_plugin()` stops the build if a type's event code or name is already used by a core type. Types
++copied from MagAOX keep MagAOX's codes; new types use a block of 100 codes from 40000 (ESCapps: 40000-40099), as
++XWCTkapps' `logger/logCodes.dat` describes. The plugin interface is `XWCTk/logger/plugin.hpp`;
++`XWCTk/logger/logPluginLoader.hpp` lists where plugins are searched for, and the rules for setuid programs.
+ 
+ ## 5. Software Install
+ 
+diff --git a/XWCTk/CMakeLists.txt b/XWCTk/CMakeLists.txt
+index cd0d0cd5..3bb9d79d 100644
+--- a/XWCTk/CMakeLists.txt
++++ b/XWCTk/CMakeLists.txt
+@@ -182,6 +182,7 @@ target_compile_definitions(XWCTk
+         XWCTK_APPS_PATH="${XWCTK_APPS_PATH}"
+         MXLIB_MILK  # Enable mxlib milk support (milkImage, etc.)
+     PRIVATE
++        XWCTK_PLUGIN_PATH="${XWCTK_PLUGIN_PATH}"  # the installed plugin folder, searched by logPluginLoader
+         $<$<CONFIG:Debug>:DEBUG>
+ )
+ 
+@@ -246,6 +247,11 @@ install(DIRECTORY tty/
+     FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+ )
+ 
++# The core's list of log types and their schemas: app packages check their codes against the list
++# (xwctk_add_log_plugin), and tools that read logs outside C++ can use both
++install(FILES logger/logCodes.dat DESTINATION share/XWCTk/logger)
++install(DIRECTORY logger/types/schemas/ DESTINATION share/XWCTk/logger/schemas FILES_MATCHING PATTERN "*.fbs")
++
+ # Install logger headers separately (excluding generated subdirectory)
+ install(DIRECTORY logger/
+     DESTINATION include/XWCTk/XWCTk/logger
+diff --git a/XWCTk/logger/logPluginHooks.hpp b/XWCTk/logger/logPluginHooks.hpp
+new file mode 100644
+index 00000000..c5ec0a85
+--- /dev/null
++++ b/XWCTk/logger/logPluginHooks.hpp
+@@ -0,0 +1,116 @@
++/** \file logPluginHooks.hpp
++  * \brief Where the core's generated log functions hand over to plugins
++  * \ingroup logger
++  *
++  * flatlogcodes generates the core's log functions (logStdFormat, logVerify, eventCodeName, ...) from the core's
++  * logCodes.dat. Each ends with a default case for event codes that are not core types. XWCToolkit's patch to
++  * flatlogcodes (sync/patches/01-flatlogcodes-plugin-support.patch) makes that default case call the
++  * matching function here, which asks the loaded plugins (see plugin.hpp). If no plugin has the code, these
++  * functions do what MagAOX's generated default case does: report "Unknown log type".
++  *
++  * Plugins are loaded the first time one of these functions is called, from the folders listed in
++  * logPluginLoader.hpp.
++  */
++
++#ifndef XWCTK_LOGGER_LOGPLUGINHOOKS_HPP
++#define XWCTK_LOGGER_LOGPLUGINHOOKS_HPP
++
++#include <ostream>
++#include <string>
++
++#include <flatlogs/flatlogs.hpp>
++
++namespace MagAOX
++{
++namespace logger
++{
++
++struct logMetaDetail;
++
++/// \name Non-template functions, defined in logPluginLoader.cpp
++/// @{
++std::ostream &pluginStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer );
++std::ostream &pluginShortStdFormat( std::ostream &ios, const std::string &appName, flatlogs::bufferPtrT &buffer );
++std::ostream &pluginMinStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer );
++
++/// For JSON: the name and binary schema of a plugin type. Returns false if no plugin has the code.
++bool pluginTypeSchema( flatlogs::eventCodeT ec, std::string &name, const uint8_t *&schema, unsigned int &schemaLen );
++/// @}
++
++/// JSON of a type without a message, as empty_log::msgJSON
++struct pluginNoMessageJson
++{
++    static std::string msgJSON( void *, flatlogs::msgLenT, const uint8_t *, const unsigned int )
++    {
++        return "{}";
++    }
++};
++
++/// \name Called from the default case of the generated functions
++/// @{
++
++template <class iosT>
++iosT &logPluginStdFormat( iosT &ios, flatlogs::bufferPtrT &buffer )
++{
++    pluginStdFormat( ios, buffer );
++    return ios;
++}
++
++template <class iosT>
++iosT &logPluginShortStdFormat( iosT &ios, const std::string &appName, flatlogs::bufferPtrT &buffer )
++{
++    pluginShortStdFormat( ios, appName, buffer );
++    return ios;
++}
++
++template <class iosT>
++iosT &logPluginMinStdFormat( iosT &ios, flatlogs::bufferPtrT &buffer )
++{
++    pluginMinStdFormat( ios, buffer );
++    return ios;
++}
++
++/// JSON of a plugin type, written as the generated logJsonFormat writes core types.
++/** Written here, in the calling program, rather than in libXWCTk or the plugin: flatbuffers' schema parser comes
++  * from a static library that cannot be linked into shared libraries. fbLogT is flatbuffer_log.
++  */
++template <class fbLogT, class iosT>
++iosT &logPluginJsonFormat( iosT &ios, flatlogs::bufferPtrT &buffer )
++{
++    flatlogs::eventCodeT ec = flatlogs::logHeader::eventCode( buffer );
++    std::string          name;
++    const uint8_t       *schema    = nullptr;
++    unsigned int         schemaLen = 0;
++    if( !pluginTypeSchema( ec, name, schema, schemaLen ) )
++    {
++        ios << "Unknown log type: " << ec << "\n";
++        return ios;
++    }
++    if( schema == nullptr )
++    {
++        return flatlogs::jsonFormat<pluginNoMessageJson>( ios, buffer, name, nullptr, 0 );
++    }
++    return flatlogs::jsonFormat<fbLogT>( ios, buffer, name, schema, schemaLen );
++}
++
++/// Verify an entry of a plugin type. Prints "Unknown log type" and returns false if no plugin has the code.
++bool logPluginVerify( flatlogs::eventCodeT ec, flatlogs::bufferPtrT &buffer, flatlogs::msgLenT len );
++
++/// True if a loaded plugin has this event code.
++bool logPluginCodeValid( flatlogs::eventCodeT ec );
++
++/// The name of a plugin type, or an empty string if no plugin has the code.
++std::string logPluginEventCodeName( flatlogs::eventCodeT ec );
++
++/// The event code of a plugin type, or eventCodes::UNKNOWN if no plugin has a type of this name.
++flatlogs::eventCodeT logPluginEventCode( const std::string &name );
++
++/// Member access for a plugin type. Prints a message and returns an empty logMetaDetail if no plugin has the code.
++logMetaDetail logPluginMemberAccessor( flatlogs::eventCodeT ec, const std::string &memberName );
++
++/// @}
++
++} // namespace logger
++} // namespace MagAOX
++
++#endif // XWCTK_LOGGER_LOGPLUGINHOOKS_HPP
+diff --git a/XWCTk/logger/logPluginLoader.cpp b/XWCTk/logger/logPluginLoader.cpp
+index cea8dab0..f5bac475 100644
+--- a/XWCTk/logger/logPluginLoader.cpp
++++ b/XWCTk/logger/logPluginLoader.cpp
+@@ -1,85 +1,114 @@
+ /** \file logPluginLoader.cpp
+-  * \brief Plugin loader implementation
++  * \brief Plugin loader, and the functions the core's generated log functions call for plugin types
+   * \ingroup logger
+   */
+ 
+ #include "logPluginLoader.hpp"
+-#include "../common/paths.hpp"
++#include "logPluginHooks.hpp"
++#include "generated/logCodes.hpp"
++#include "generated/logCodeValid.hpp"
++
++// The installed plugin folder: XWCToolkit's CMake setting XWCTK_PLUGIN_PATH (XWCTk/CMakeLists.txt).
++#ifndef XWCTK_PLUGIN_PATH
++#error "XWCTK_PLUGIN_PATH (the installed plugin folder) must be defined, as XWCToolkit's CMake build does"
++#endif
+ 
+ #include <dlfcn.h>
++#include <sys/auxv.h>
+ #include <dirent.h>
+ #include <sys/stat.h>
++
++#include <algorithm>
++#include <cerrno>
++#include <climits>
++#include <cstdlib>
+ #include <cstring>
+ #include <iostream>
+-#include <algorithm>
++#include <unistd.h>
+ 
+-namespace MagAOX {
+-namespace logger {
++namespace MagAOX
++{
++namespace logger
++{
+ 
++namespace
++{
++/// True in a setuid or setgid program (as XWCToolkit apps are installed).
++bool secureMode()
++{
++    return getauxval( AT_SECURE ) != 0;
++}
+ 
+-LogPluginLoader::LoadedPlugin::~LoadedPlugin()
++/// Whether a plugin file or folder may be used, and the path to use it by (`usePath`).
++/// In a setuid or setgid program, symbolic links are resolved first, and the file or folder and every folder
++/// above it, up to /, must be owned by root and writable only by root: otherwise a local user could replace
++/// the plugin, before or after this check, and have the program run their code with root's rights.
++bool trustedPath( const std::string &path, std::string &usePath )
+ {
+-    if (plugin) {
+-        // Call plugin's destroy function if available
+-        void* sym = dlsym(dl_handle, "destroy_schema_plugin");
+-        if (sym) {
+-            auto destroy_fn = reinterpret_cast<void(*)(LogSchemaPlugin*)>(sym);
+-            destroy_fn(plugin);
++    usePath = path;
++    if( !secureMode() )
++    {
++        return true;
++    }
++
++    char resolved[PATH_MAX];
++    bool ok = ( realpath( path.c_str(), resolved ) != nullptr );
++    if( ok )
++    {
++        usePath = resolved;
++        std::string p = usePath;
++        while( ok )
++        {
++            struct stat st;
++            ok = ( lstat( p.c_str(), &st ) == 0 && st.st_uid == 0 && !( st.st_mode & ( S_IWGRP | S_IWOTH ) ) );
++            if( p == "/" )
++            {
++                break;
++            }
++            size_t slash = p.find_last_of( '/' );
++            p            = ( slash == 0 ) ? "/" : p.substr( 0, slash );
+         }
+-        plugin = nullptr;
+     }
+-    
+-    if (dl_handle) {
+-        dlclose(dl_handle);
+-        dl_handle = nullptr;
++
++    if( !ok )
++    {
++        std::cerr << "XWCToolkit log plugins: " << path
++                  << " not used: in a setuid program a plugin and every folder above it must be owned by root and"
++                     " writable only by root\n";
+     }
++    return ok;
+ }
++} // namespace
+ 
+-LogPluginLoader::LoadedPlugin::LoadedPlugin(LoadedPlugin&& other) noexcept :
+-    dl_handle(other.dl_handle),
+-    plugin(other.plugin),
+-    path(std::move(other.path))
++LogPluginLoader::LoadedPlugin::~LoadedPlugin()
+ {
+-    other.dl_handle = nullptr;
+-    other.plugin = nullptr;
+-}
++    if( plugin && dl_handle )
++    {
++        void *sym = dlsym( dl_handle, "destroy_schema_plugin" );
++        if( sym )
++        {
++            reinterpret_cast<DestroySchemaPluginFunc>( sym )( plugin );
++        }
++    }
++    plugin = nullptr;
+ 
+-LogPluginLoader::LoadedPlugin& LogPluginLoader::LoadedPlugin::operator=(LoadedPlugin&& other) noexcept
+-{
+-    if (this != &other) {
+-        // Clean up existing resources
+-        this->~LoadedPlugin();
+-        
+-        // Move from other
+-        dl_handle = other.dl_handle;
+-        plugin = other.plugin;
+-        path = std::move(other.path);
+-        
+-        other.dl_handle = nullptr;
+-        other.plugin = nullptr;
++    if( dl_handle )
++    {
++        dlclose( dl_handle );
++        dl_handle = nullptr;
+     }
+-    return *this;
+ }
+ 
+-
+ LogPluginLoader::LogPluginLoader()
+ {
+-    // Add default search paths in priority order
+-    
+-    // 1. Environment variable override
+-    const char* env_path = getenv("XWCTK_PLUGIN_PATH");
+-    if (env_path) {
+-        addSearchPath(env_path);
++    // secure_getenv: ignored in setuid programs, which only load from the folder set at build time
++    const char *env_path = secure_getenv( "XWCTK_PLUGIN_PATH" );
++    if( env_path && env_path[0] != '\0' )
++    {
++        addSearchPath( env_path );
+     }
+-    
+-    // 2. Compile-time configured path (defaults to what's set in common/paths.hpp)
+-#ifdef XWCTK_PLUGIN_PATH
+-    addSearchPath(XWCTK_PLUGIN_PATH);
+-#else
+-    // 3. Default fallback path
+-    std::string default_path = std::string(MAGAOX_path) + "/" + MAGAOX_pluginsRelPath;
+-    addSearchPath(default_path);
+-#endif
++
++    addSearchPath( XWCTK_PLUGIN_PATH );
+ }
+ 
+ LogPluginLoader::~LogPluginLoader()
+@@ -87,207 +116,332 @@ LogPluginLoader::~LogPluginLoader()
+     unloadAll();
+ }
+ 
+-void LogPluginLoader::addSearchPath(const std::string& path)
++void LogPluginLoader::addSearchPath( const std::string &path )
+ {
+-    // Check if path already exists
+-    if (std::find(m_searchPaths.begin(), m_searchPaths.end(), path) == m_searchPaths.end()) {
+-        m_searchPaths.push_back(path);
++    if( std::find( m_searchPaths.begin(), m_searchPaths.end(), path ) == m_searchPaths.end() )
++    {
++        m_searchPaths.push_back( path );
+     }
+ }
+ 
+ int LogPluginLoader::loadPlugins()
+ {
+     int loaded_count = 0;
+-    
+-    for (const auto& search_path : m_searchPaths) {
+-        std::vector<std::string> plugin_files = discoverPluginFiles(search_path);
+-        
+-        for (const auto& file_path : plugin_files) {
+-            if (loadPlugin(file_path) == 0) {
+-                loaded_count++;
++    for( const auto &search_path : m_searchPaths )
++    {
++        for( const auto &file_path : discoverPluginFiles( search_path ) )
++        {
++            if( loadPlugin( file_path ) == 0 )
++            {
++                ++loaded_count;
+             }
+         }
+     }
+-    
+     return loaded_count;
+ }
+ 
+-int LogPluginLoader::loadPlugin(const std::string& path)
++int LogPluginLoader::loadPlugin( const std::string &path )
+ {
+-    // Open the shared library
+-    void* handle = dlopen(path.c_str(), RTLD_LAZY | RTLD_LOCAL);
+-    if (!handle) {
+-        std::cerr << __FILE__ << " " << __LINE__ << " Failed to load plugin " << path << ": " << dlerror() << std::endl;
+-        return -1;
++    for( const auto &p : m_plugins )
++    {
++        if( p->path == path )
++        {
++            return 0; // already loaded
++        }
+     }
+-    
+-    // Clear any existing error
+-    dlerror();
+-    
+-    // Look up the factory function
+-    void* create_sym = dlsym(handle, "create_schema_plugin");
+-    const char* dlsym_error = dlerror();
+-    if (dlsym_error || !create_sym) {
+-        std::cerr << __FILE__ << " " << __LINE__ << " Plugin " << path << " missing create_schema_plugin(): " 
+-                  << (dlsym_error ? dlsym_error : "symbol not found") << std::endl;
+-        dlclose(handle);
++
++    std::string loadPath;
++    if( !trustedPath( path, loadPath ) )
++    {
+         return -1;
+     }
+-    
+-    // Cast to function pointer and call
+-    auto create_fn = reinterpret_cast<LogSchemaPlugin*(*)()>(create_sym);
+-    LogSchemaPlugin* plugin = create_fn();
+-    
+-    if (!plugin) {
+-        std::cerr << __FILE__ << " " << __LINE__ << " Plugin " << path << " create_schema_plugin() returned nullptr" << std::endl;
+-        dlclose(handle);
++
++    // RTLD_NODELETE: member accessors handed out by a plugin (logMetaDetail) stay valid until the program ends
++    void *handle = dlopen( loadPath.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE );
++    if( !handle )
++    {
++        std::cerr << "XWCToolkit log plugins: cannot load " << path << ": " << dlerror() << "\n";
+         return -1;
+     }
+-    
+-    // Verify version
+-    if (plugin->version != XWCTK_PLUGIN_VERSION) {
+-        std::cerr << __FILE__ << " " << __LINE__ << " Plugin " << path << " version mismatch: "
+-                  << "plugin=" << plugin->version 
+-                  << ", expected=" << XWCTK_PLUGIN_VERSION << std::endl;
+-        
+-        // Try to clean up
+-        void* destroy_sym = dlsym(handle, "destroy_schema_plugin");
+-        if (destroy_sym) {
+-            auto destroy_fn = reinterpret_cast<void(*)(LogSchemaPlugin*)>(destroy_sym);
+-            destroy_fn(plugin);
+-        }
+-        dlclose(handle);
++
++    dlerror();
++    void       *create_sym  = dlsym( handle, "create_schema_plugin" );
++    const char *dlsym_error = dlerror();
++    if( dlsym_error || !create_sym )
++    {
++        std::cerr << "XWCToolkit log plugins: " << path << " has no create_schema_plugin(): "
++                  << ( dlsym_error ? dlsym_error : "symbol not found" ) << "\n";
++        dlclose( handle );
+         return -1;
+     }
+-    
+-    // Create LoadedPlugin wrapper
+-    auto loaded = std::make_unique<LoadedPlugin>();
++
++    auto loaded       = std::make_unique<LoadedPlugin>();
+     loaded->dl_handle = handle;
+-    loaded->plugin = plugin;
+-    loaded->path = path;
+-    
+-    // Register all types from this plugin
+-    int type_count = registerPluginTypes(loaded.get());
+-    
+-    std::cout << "Loaded plugin: " << plugin->pluginName() 
+-              << " v" << plugin->pluginVersion()
+-              << " (" << type_count << " types)" << std::endl;
+-    
+-    m_plugins.push_back(std::move(loaded));
++    loaded->path      = path;
++    try
++    {
++        loaded->plugin = reinterpret_cast<CreateSchemaPluginFunc>( create_sym )();
++    }
++    catch( const std::exception &e )
++    {
++        std::cerr << "XWCToolkit log plugins: " << path << ": create_schema_plugin() threw: " << e.what() << "\n";
++        return -1;
++    }
++
++    if( !loaded->plugin )
++    {
++        std::cerr << "XWCToolkit log plugins: " << path << ": create_schema_plugin() returned nullptr\n";
++        return -1; // ~LoadedPlugin closes the library
++    }
++
++    if( loaded->plugin->version != XWCTK_PLUGIN_VERSION )
++    {
++        std::cerr << "XWCToolkit log plugins: " << path << " was built for plugin interface version "
++                  << loaded->plugin->version << ", this XWCToolkit uses version " << XWCTK_PLUGIN_VERSION
++                  << ". Rebuild the app package against this XWCToolkit.\n";
++        return -1; // ~LoadedPlugin destroys the plugin and closes the library
++    }
++
++    registerPluginTypes( loaded.get() );
++    m_plugins.push_back( std::move( loaded ) );
+     return 0;
+ }
+ 
+-const LogSchemaTypeHandler* LogPluginLoader::getTypeHandler(uint32_t code) const
++const LogSchemaTypeHandler *LogPluginLoader::getTypeHandler( flatlogs::eventCodeT code ) const
+ {
+-    auto it = m_typeRegistry.find(code);
+-    if (it != m_typeRegistry.end()) {
+-        return it->second.second;
+-    }
+-    return nullptr;
++    auto it = m_byCode.find( code );
++    return it == m_byCode.end() ? nullptr : it->second;
+ }
+ 
+-bool LogPluginLoader::hasType(uint32_t code) const
++const LogSchemaTypeHandler *LogPluginLoader::getTypeHandler( const std::string &name ) const
+ {
+-    return m_typeRegistry.find(code) != m_typeRegistry.end();
++    auto it = m_byName.find( name );
++    return it == m_byName.end() ? nullptr : it->second;
+ }
+ 
+-std::vector<uint32_t> LogPluginLoader::getRegisteredCodes() const
++bool LogPluginLoader::hasType( flatlogs::eventCodeT code ) const
+ {
+-    std::vector<uint32_t> codes;
+-    codes.reserve(m_typeRegistry.size());
+-    
+-    for (const auto& entry : m_typeRegistry) {
+-        codes.push_back(entry.first);
++    return m_byCode.count( code ) > 0;
++}
++
++std::vector<flatlogs::eventCodeT> LogPluginLoader::getRegisteredCodes() const
++{
++    std::vector<flatlogs::eventCodeT> codes;
++    codes.reserve( m_byCode.size() );
++    for( const auto &entry : m_byCode )
++    {
++        codes.push_back( entry.first );
+     }
+-    
+     return codes;
+ }
+ 
+ void LogPluginLoader::unloadAll()
+ {
+-    m_typeRegistry.clear();
++    m_byCode.clear();
++    m_byName.clear();
+     m_plugins.clear();
+ }
+ 
+-std::vector<std::string> LogPluginLoader::discoverPluginFiles(const std::string& path) const
++std::vector<std::string> LogPluginLoader::discoverPluginFiles( const std::string &path ) const
+ {
+     std::vector<std::string> files;
+-    
+-    DIR* dir = opendir(path.c_str());
+-    if (!dir) {
+-        std::cerr << __FILE__ << " " << __LINE__ 
+-             << " Failed to open plugin directory " << path 
+-             << ": " << strerror(errno) << std::endl;
++
++    if( access( path.c_str(), F_OK ) != 0 )
++    {
++        return files; // a missing plugin folder just means no plugins are installed
++    }
++    std::string folder;
++    if( !trustedPath( path, folder ) )
++    {
+         return files;
+     }
+-    
+-    struct dirent* entry;
+-    while ((entry = readdir(dir)) != nullptr) {
+-        std::string filename(entry->d_name);
+-        
+-        // Skip . and ..
+-        if (filename == "." || filename == "..") {
++
++    DIR *dir = opendir( folder.c_str() );
++    if( !dir )
++    {
++        std::cerr << "XWCToolkit log plugins: cannot open " << path << ": " << strerror( errno ) << "\n";
++        return files;
++    }
++
++    struct dirent *entry;
++    while( ( entry = readdir( dir ) ) != nullptr )
++    {
++        std::string filename( entry->d_name );
++        if( filename == "." || filename == ".." )
++        {
+             continue;
+         }
+-        
++
+         std::string full_path = path + "/" + filename;
+         struct stat st;
+-        if (stat(full_path.c_str(), &st) != 0) {
++        if( stat( full_path.c_str(), &st ) != 0 )
++        {
+             continue;
+         }
+-        
+-        // Look for .so files in current directory
+-        if (S_ISREG(st.st_mode) && filename.size() > 3 && 
+-            filename.substr(filename.size() - 3) == ".so") {
+-            files.push_back(full_path);
++
++        if( S_ISREG( st.st_mode ) && filename.size() > 3 && filename.substr( filename.size() - 3 ) == ".so" )
++        {
++            files.push_back( full_path );
+         }
+-        // Also recurse into subdirectories (for instrument packages)
+-        // e.g., /opt/MagAOX/lib/xwctk-plugins/myinstrument/libmyinstrument_schemas.so
+-        else if (S_ISDIR(st.st_mode)) {
+-            auto subdir_files = discoverPluginFiles(full_path);
+-            files.insert(files.end(), subdir_files.begin(), subdir_files.end());
++        else if( S_ISDIR( st.st_mode ) ) // one subfolder per app package
++        {
++            auto sub = discoverPluginFiles( full_path );
++            files.insert( files.end(), sub.begin(), sub.end() );
+         }
+     }
+-    
+-    closedir(dir);
++    closedir( dir );
++
++    std::sort( files.begin(), files.end() ); // same load order on every machine
+     return files;
+ }
+ 
+-int LogPluginLoader::registerPluginTypes(LoadedPlugin* loaded)
++int LogPluginLoader::registerPluginTypes( LoadedPlugin *loaded )
+ {
+-    if (!loaded || !loaded->plugin) {
+-        return 0;
+-    }
+-    
+-    LogSchemaPlugin* plugin = loaded->plugin;
+-    uint32_t num_types = plugin->numTypes();
+-    int registered = 0;
+-    
+-    for (uint32_t i = 0; i < num_types; ++i) {
+-        const LogSchemaTypeHandler* handler = plugin->getType(i);
+-        if (!handler) {
+-            std::cerr << __FILE__ << " " << __LINE__ << " Warning: Plugin " << plugin->pluginName()
+-                      << " returned nullptr for type index " << i << std::endl;
++    LogSchemaPlugin *plugin     = loaded->plugin;
++    int              registered = 0;
++
++    for( uint32_t i = 0; i < plugin->numTypes(); ++i )
++    {
++        const LogSchemaTypeHandler *handler = plugin->getType( i );
++        if( !handler )
++        {
+             continue;
+         }
+-        
+-        uint32_t code = handler->logCode();
+-        
+-        // Check for duplicate codes
+-        if (m_typeRegistry.find(code) != m_typeRegistry.end()) {
+-            std::cerr << __FILE__ << " " << __LINE__ << " Warning: Plugin " << plugin->pluginName()
+-                      << " type '" << handler->typeName() << "' (code " << code
+-                      << ") conflicts with existing registration. Skipping." << std::endl;
++
++        flatlogs::eventCodeT code = handler->logCode();
++        std::string          name = handler->typeName();
++        std::string          clash;
++
++        if( logCodeValidCore( code ) )
++        {
++            clash = "its event code " + std::to_string( code ) + " is the core type " + eventCodeName( code );
++        }
++        else if( eventCodeCore( name ) != eventCodes::UNKNOWN )
++        {
++            clash = "its name is a core type";
++        }
++        else if( m_byCode.count( code ) )
++        {
++            clash = "its event code " + std::to_string( code ) + " is already used by " + m_byCode[code]->typeName();
++        }
++        else if( m_byName.count( name ) )
++        {
++            clash = "its name is already used by another plugin";
++        }
++
++        if( !clash.empty() )
++        {
++            std::cerr << "XWCToolkit log plugins: " << loaded->path << ": type " << name << " skipped: " << clash
++                      << "\n";
+             continue;
+         }
+-        
+-        // Register the type
+-        m_typeRegistry[code] = std::make_pair(loaded, handler);
+-        registered++;
++
++        m_byCode[code] = handler;
++        m_byName[name] = handler;
++        ++registered;
+     }
+-    
++
+     return registered;
+ }
+ 
++LogPluginLoader &getPluginLoader()
++{
++    static LogPluginLoader loader;
++    static const bool      loaded = []() {
++        loader.loadPlugins();
++        return true;
++    }();
++    (void)loaded;
++    return loader;
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// Called from the default case of the core's generated log functions (logPluginHooks.hpp)
++
++namespace
++{
++const LogSchemaTypeHandler *handlerFor( flatlogs::bufferPtrT &buffer )
++{
++    return getPluginLoader().getTypeHandler( flatlogs::logHeader::eventCode( buffer ) );
++}
++} // namespace
++
++std::ostream &pluginStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer )
++{
++    if( auto h = handlerFor( buffer ) )
++    {
++        return h->stdFormat( ios, buffer );
++    }
++    return ios << "Unknown log type: " << flatlogs::logHeader::eventCode( buffer ) << "\n";
++}
++
++std::ostream &pluginShortStdFormat( std::ostream &ios, const std::string &appName, flatlogs::bufferPtrT &buffer )
++{
++    if( auto h = handlerFor( buffer ) )
++    {
++        return h->shortStdFormat( ios, appName, buffer );
++    }
++    return ios << "Unknown log type: " << flatlogs::logHeader::eventCode( buffer ) << "\n";
++}
++
++std::ostream &pluginMinStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer )
++{
++    if( auto h = handlerFor( buffer ) )
++    {
++        return h->minStdFormat( ios, buffer );
++    }
++    return ios << "Unknown log type: " << flatlogs::logHeader::eventCode( buffer ) << "\n";
++}
++
++bool pluginTypeSchema( flatlogs::eventCodeT ec, std::string &name, const uint8_t *&schema, unsigned int &schemaLen )
++{
++    auto h = getPluginLoader().getTypeHandler( ec );
++    if( !h )
++    {
++        return false;
++    }
++    name      = h->typeName();
++    schema    = h->binarySchema();
++    schemaLen = h->binarySchemaLength();
++    return true;
++}
++
++bool logPluginVerify( flatlogs::eventCodeT ec, flatlogs::bufferPtrT &buffer, flatlogs::msgLenT len )
++{
++    if( auto h = getPluginLoader().getTypeHandler( ec ) )
++    {
++        return h->verify( buffer, len );
++    }
++    std::cerr << "Unknown log type: " << ec << "\n";
++    return false;
++}
++
++bool logPluginCodeValid( flatlogs::eventCodeT ec )
++{
++    return getPluginLoader().hasType( ec );
++}
++
++std::string logPluginEventCodeName( flatlogs::eventCodeT ec )
++{
++    auto h = getPluginLoader().getTypeHandler( ec );
++    return h ? std::string( h->typeName() ) : std::string();
++}
++
++flatlogs::eventCodeT logPluginEventCode( const std::string &name )
++{
++    auto h = getPluginLoader().getTypeHandler( name );
++    return h ? h->logCode() : eventCodes::UNKNOWN;
++}
++
++logMetaDetail logPluginMemberAccessor( flatlogs::eventCodeT ec, const std::string &memberName )
++{
++    if( auto h = getPluginLoader().getTypeHandler( ec ) )
++    {
++        return h->memberAccessor( memberName );
++    }
++    std::cerr << "Missing logMemberAccessor case entry for " << ec << ": " << memberName << '\n';
++    return logMetaDetail();
++}
++
+ } // namespace logger
+ } // namespace MagAOX
+diff --git a/XWCTk/logger/logPluginLoader.hpp b/XWCTk/logger/logPluginLoader.hpp
+index bae94dff..6be84fe6 100644
+--- a/XWCTk/logger/logPluginLoader.hpp
++++ b/XWCTk/logger/logPluginLoader.hpp
+@@ -1,150 +1,118 @@
+ /** \file logPluginLoader.hpp
+-  * \brief Plugin loader for external telemetry schemas
++  * \brief Finds and loads the log-type plugins of app packages
+   * \ingroup logger
+   *
+-  * Discovers and loads telemetry schema plugins from standard paths.
++  * Plugins (see plugin.hpp) are shared libraries (.so) in a plugin folder or its subfolders. Folders searched,
++  * in order:
++  *  1. the folder in the environment variable XWCTK_PLUGIN_PATH, if set;
++  *  2. the folder set when XWCToolkit was built (the CMake setting XWCTK_PLUGIN_PATH, by default /opt/MagAOX/plugins).
++  *
++  * In a setuid or setgid program (XWCToolkit apps are installed setuid) the environment variable is ignored, and a
++  * plugin is used only if it and every folder above it are owned by root and writable only by root.
++  *
++  * A plugin is refused, with a message on stderr, if it was built for another XWCTK_PLUGIN_VERSION. A type is
++  * refused if its event code or name is already used by a core type or by a plugin loaded earlier. Plugins are
++  * loaded in sorted path order, so clashes are resolved the same way on every machine.
+   */
+ 
+ #ifndef XWCTK_LOGGER_PLUGINLOADER_HPP
+ #define XWCTK_LOGGER_PLUGINLOADER_HPP
+ 
+-#include <string>
+-#include <vector>
+ #include <map>
+ #include <memory>
++#include <string>
++#include <vector>
+ 
+ #include "plugin.hpp"
+ 
+-namespace MagAOX {
+-namespace logger {
++namespace MagAOX
++{
++namespace logger
++{
+ 
+-/** \brief Plugin loader for discovering and managing telemetry schema plugins
+-  *
+-  * Scans known directories for .so files, loads compatible plugins,
+-  * and maintains a registry of all available telemetry types.
+-  *
+-  * \ingroup logger
++/// Loads plugins and keeps the registry of the types they provide.
++/** \ingroup logger
+   */
+ class LogPluginLoader
+ {
+-public:
+-    /** \brief Loaded plugin handle
+-      */
++  public:
++    /// A loaded plugin.
+     struct LoadedPlugin
+     {
+-        void* dl_handle;                      ///< dlopen handle
+-        LogSchemaPlugin* plugin;              ///< Plugin instance
+-        std::string path;                     ///< Full path to .so file
+-        
+-        LoadedPlugin() : dl_handle(nullptr), plugin(nullptr) {}
++        void            *dl_handle{ nullptr }; ///< dlopen handle
++        LogSchemaPlugin *plugin{ nullptr };    ///< plugin instance
++        std::string      path;                 ///< path of the .so file
++
++        LoadedPlugin() = default;
+         ~LoadedPlugin();
+-        
+-        // Prevent copying (you can't duplicate a dlhandle)
+-        LoadedPlugin(const LoadedPlugin&) = delete;
+-        LoadedPlugin& operator=(const LoadedPlugin&) = delete;
+-        
+-        // Allow moving
+-        LoadedPlugin(LoadedPlugin&& other) noexcept;
+-        LoadedPlugin& operator=(LoadedPlugin&& other) noexcept;
++
++        LoadedPlugin( const LoadedPlugin & )            = delete;
++        LoadedPlugin &operator=( const LoadedPlugin & ) = delete;
+     };
+-    
+-private:
+-    /// Map of log code -> (plugin, handler)
+-    std::map<uint32_t, std::pair<LoadedPlugin*, const LogSchemaTypeHandler*>> m_typeRegistry;
+-    
+-    /// All loaded plugins
+-    std::vector<std::unique_ptr<LoadedPlugin>> m_plugins;
+-    
+-    /// Search paths (in priority order)
+-    std::vector<std::string> m_searchPaths;
+-    
+-public:
++
++  private:
++    std::map<flatlogs::eventCodeT, const LogSchemaTypeHandler *> m_byCode; ///< registered types by event code
++    std::map<std::string, const LogSchemaTypeHandler *>          m_byName; ///< registered types by name
++    std::vector<std::unique_ptr<LoadedPlugin>>                   m_plugins;
++    std::vector<std::string>                                     m_searchPaths;
++
++  public:
++    /// Sets up the default search folders. Loads nothing.
+     LogPluginLoader();
++
+     ~LogPluginLoader();
+-    
+-    // Prevent copying
+-    LogPluginLoader(const LogPluginLoader&) = delete;
+-    LogPluginLoader& operator=(const LogPluginLoader&) = delete;
+-    
+-    /** \brief Add a directory to the plugin search path
+-      * 
+-      * \param path Directory containing .so plugin files
+-      */
+-    void addSearchPath(const std::string& path);
+-    
+-    /** \brief Discover and load all plugins from search paths
+-      * 
+-      * Scans directories in order, loads compatible .so files,
+-      * verifies version, and registers all types.
+-      * 
+-      * \returns Number of plugins successfully loaded
+-      */
++
++    LogPluginLoader( const LogPluginLoader & )            = delete;
++    LogPluginLoader &operator=( const LogPluginLoader & ) = delete;
++
++    /// Add a folder to search (ignored if already listed).
++    void addSearchPath( const std::string &path );
++
++    /// The folders that loadPlugins() searches, in order.
++    const std::vector<std::string> &searchPaths() const
++    {
++        return m_searchPaths;
++    }
++
++    /// Load every plugin found in the search folders. Returns the number of plugins loaded.
+     int loadPlugins();
+-    
+-    /** \brief Load a specific plugin file
+-      * 
+-      * \param path Full path to .so file
+-      * 
+-      * \returns 0 on success, -1 on failure
+-      */
+-    int loadPlugin(const std::string& path);
+-    
+-    /** \brief Get type handler by log code
+-      * 
+-      * \param code Log code to look up
+-      * 
+-      * \returns Pointer to handler, nullptr if not found
+-      */
+-    const LogSchemaTypeHandler* getTypeHandler(uint32_t code) const;
+-    
+-    /** \brief Check if a type is registered
+-      * 
+-      * \param code Log code to check
+-      * 
+-      * \returns true if type is registered
+-      */
+-    bool hasType(uint32_t code) const;
+-    
+-    /** \brief Get number of loaded plugins
+-      * 
+-      * \returns Plugin count
+-      */
+-    size_t numPlugins() const { return m_plugins.size(); }
+-    
+-    /** \brief Get number of registered types
+-      * 
+-      * \returns Type count
+-      */
+-    size_t numTypes() const { return m_typeRegistry.size(); }
+-    
+-    /** \brief Get list of all registered log codes
+-      * 
+-      * \returns Vector of log codes
+-      */
+-    std::vector<uint32_t> getRegisteredCodes() const;
+-    
+-    /** \brief Unload all plugins and clear registry
+-      */
++
++    /// Load one plugin. Returns 0 on success, -1 if it could not be loaded or was refused.
++    int loadPlugin( const std::string &path );
++
++    /// The handler for an event code, or nullptr.
++    const LogSchemaTypeHandler *getTypeHandler( flatlogs::eventCodeT code ) const;
++
++    /// The handler for a type name, or nullptr.
++    const LogSchemaTypeHandler *getTypeHandler( const std::string &name ) const;
++
++    bool hasType( flatlogs::eventCodeT code ) const;
++
++    size_t numPlugins() const
++    {
++        return m_plugins.size();
++    }
++
++    size_t numTypes() const
++    {
++        return m_byCode.size();
++    }
++
++    std::vector<flatlogs::eventCodeT> getRegisteredCodes() const;
++
+     void unloadAll();
+ 
+-private:
+-    /** \brief Discover .so files in a directory
+-      * 
+-      * \param path Directory to scan
+-      * 
+-      * \returns Vector of full paths to .so files
+-      */
+-    std::vector<std::string> discoverPluginFiles(const std::string& path) const;
+-    
+-    /** \brief Register all types from a loaded plugin
+-      * 
+-      * \param loaded LoadedPlugin containing the plugin instance
+-      * 
+-      * \returns Number of types registered
+-      */
+-    int registerPluginTypes(LoadedPlugin* loaded);
++  private:
++    std::vector<std::string> discoverPluginFiles( const std::string &path ) const;
++
++    int registerPluginTypes( LoadedPlugin *loaded );
+ };
+ 
++/// The loader used by the core's log functions (logPluginHooks.hpp).
++/** Created, and its plugins loaded, on first use. Thread-safe.
++  */
++LogPluginLoader &getPluginLoader();
++
+ } // namespace logger
+ } // namespace MagAOX
+ 
+diff --git a/XWCTk/logger/plugin.hpp b/XWCTk/logger/plugin.hpp
+index ef86cd1e..7e3ea759 100644
+--- a/XWCTk/logger/plugin.hpp
++++ b/XWCTk/logger/plugin.hpp
+@@ -1,9 +1,27 @@
+ /** \file plugin.hpp
+-  * \brief Plugin interface for external telemetry schema registration
++  * \brief Interface that lets app packages ship their own log types
+   * \ingroup logger
+   *
+-  * Allows external instrument app packages to register telemetry types
+-  * without recompiling the core XWCToolkit library.
++  * An app package (a separate repository built against an installed XWCToolkit) can define its own log and
++  * telemetry types. It builds them into a plugin: a shared library that XWCToolkit loads at run time from the
++  * plugin folder (see logPluginLoader.hpp). No change to XWCToolkit and no rebuild of it is needed.
++  *
++  * The core's log functions are generated by flatlogcodes from the core's logCodes.dat (logStdFormat,
++  * logShortStdFormat, logMinStdFormat, logJsonFormat, logVerify, logCodeValid, eventCode, eventCodeName,
++  * logMemberAccessor). When one of them meets an event code that is not a core type, it asks the loaded plugins
++  * (see logPluginHooks.hpp). So every program that reads logs through those functions -- logdump, logsurgeon,
++  * logManager, each app's echo of its own entries to its terminal and to INDI, xrif2fits -- handles plugin types
++  * exactly as core types, without being changed.
++  *
++  * For each of its types a plugin provides a LogSchemaTypeHandler. Package authors do not write handlers: the
++  * LogTypeHandlerAdapter template wraps the functions every log type already has (verify, msgString,
++  * getAccessor) and the type's binary schema, from which the calling program writes JSON; and the CMake
++  * function xwctk_add_log_plugin() (cmake/XWCTkLogPlugin.cmake) generates the whole plugin from the package's
++  * logCodes.dat.
++  *
++  * Handlers work on whole log entries (header and message), exactly as the core's generated functions do. When
++  * the entry format changes (flatlogs v2), XWCTK_PLUGIN_VERSION changes with it and packages are rebuilt, as
++  * their apps must be anyway to write the new format.
+   */
+ 
+ #ifndef XWCTK_LOGGER_PLUGIN_HPP
+@@ -11,215 +29,232 @@
+ 
+ #include <cstdint>
+ #include <cstddef>
+-#include <cstring>
++#include <memory>
++#include <ostream>
+ #include <string>
++#include <type_traits>
++#include <utility>
++#include <vector>
+ 
+ #include <flatlogs/flatlogs.hpp>
+ 
+-namespace MagAOX {
+-namespace logger {
++#include "logMeta.hpp"
+ 
+-/// Plugin version - increment for backwards incompatible interface changes
+-#define XWCTK_PLUGIN_VERSION 1
++namespace MagAOX
++{
++namespace logger
++{
+ 
+-/** \brief Handler for a single telemetry type
+-  *
+-  * Each telemetry type (e.g., telem_pico, telem_basler) has a handler
+-  * that knows how to deserialize and manage that type.
+-  *
++/// Plugin interface version. Increment for any incompatible change to this file's interfaces.
++/** Version 2: handlers provide verify, the three text formats, the binary schema for JSON, and member access
++  * (version 1 only provided the code, the name and a copy of the raw bytes).
++  */
++#define XWCTK_PLUGIN_VERSION 2
++
++/// Handler for one log type provided by a plugin.
++/** Each function does for this type what the core's generated function of the same name does for core types.
+   * \ingroup logger
+   */
+-struct LogSchemaTypeHandler 
++struct LogSchemaTypeHandler
+ {
+     virtual ~LogSchemaTypeHandler() = default;
+-    
+-    /** \brief Get unique log code for this telemetry type
+-      * \returns Log code (e.g. 20060 for telem_pico)
+-      */
+-    virtual uint32_t logCode() const = 0;
+-    
+-    /** \brief Get human-readable type name
+-      * \returns Type name string (e.g., "telem_pico")
+-      */
+-    virtual const char* typeName() const = 0;
+-    
+-    /** \brief Deserialize binary FlatBuffers data
+-      * 
+-      * \param data Pointer to serialized FlatBuffers data
+-      * \param length Size of data in bytes
+-      * 
+-      * \returns Opaque pointer to deserialized object (cast to concrete type by caller)
+-      *          nullptr on deserialization failure
+-      * 
+-      * \note Caller must call deleteDeserialized() to free returned pointer
+-      */
+-    virtual void* deserialize(const uint8_t* data, size_t length) const = 0;
+-    
+-    /** \brief Free memory allocated by deserialize()
+-      * 
+-      * \param obj Pointer previously returned by deserialize()
+-      */
+-    virtual void deleteDeserialized(void* obj) const = 0;
+-    
+-    /** \brief Validate data integrity before deserialization (optional)
+-      * 
+-      * \param data Pointer to serialized data
+-      * \param length Size of data in bytes
+-      * 
+-      * \returns 0 if valid, -1 if invalid
+-      * 
+-      * Default implementation always returns valid.
+-      * Override if telemetry type needs pre-deserialization checks.
++
++    /// The type's event code.
++    virtual flatlogs::eventCodeT logCode() const = 0;
++
++    /// The type's name, as in logCodes.dat (e.g. "telem_fsm").
++    virtual const char *typeName() const = 0;
++
++    /// Check that an entry's message is a valid message of this type. Same as logT::verify.
++    virtual bool verify( flatlogs::bufferPtrT &buffer, /**< [in] the whole log entry */
++                         flatlogs::msgLenT     len     /**< [in] the message length */
++                         ) const = 0;
++
++    /// Write the entry in the standard text format. Same as flatlogs::stdFormat<logT>.
++    virtual std::ostream &stdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer ) const = 0;
++
++    /// Write the entry in the short text format used by logManager. Same as flatlogs::stdShortFormat<logT>.
++    virtual std::ostream &
++    shortStdFormat( std::ostream &ios, const std::string &appName, flatlogs::bufferPtrT &buffer ) const = 0;
++
++    /// Write the entry in the minimal text format used for INDI messages. Same as flatlogs::minFormat<logT>.
++    virtual std::ostream &minStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer ) const = 0;
++
++    /// The type's flatbuffers binary schema (.bfbs), or nullptr for a type without a message.
++    /** The core writes JSON from it (as flatbuffer_log::msgJSON does for core types), so plugins do not contain
++      * flatbuffers' schema parser.
+       */
+-    virtual int validate(const uint8_t* data, size_t length) const 
+-    {
+-        // Suppress unused parameter warning
+-        (void)data;
+-        (void)length;
+-        return 0;
+-    }
++    virtual const uint8_t *binarySchema() const = 0;
++
++    /// Length of binarySchema().
++    virtual unsigned int binarySchemaLength() const = 0;
++
++    /// Access to one member of the message, for logMeta (e.g. xrif2fits). Same as logT::getAccessor.
++    virtual logMetaDetail memberAccessor( const std::string &memberName ) const = 0;
+ };
+ 
+-/** \brief Main plugin interface for telemetry schema registration
+-  *
+-  * Each instrument app package creates ONE plugin that handles ALL telemetry
+-  * types from ALL applications in that instrument.
+-  *
+-  * \ingroup logger
++/// A plugin: one per app package, holding all of the package's log types.
++/** \ingroup logger
+   */
+-struct LogSchemaPlugin 
++struct LogSchemaPlugin
+ {
+-    /// Must match XWCTK_PLUGIN_VERSION
++    /// Must equal XWCTK_PLUGIN_VERSION of the XWCToolkit that loads the plugin.
+     uint32_t version = XWCTK_PLUGIN_VERSION;
+-    
++
+     virtual ~LogSchemaPlugin() = default;
+-    
+-    /** \brief Get plugin name (e.g., "MagAO-X Telemetry Schemas")
+-      * \returns Plugin name string
+-      */
+-    virtual const char* pluginName() const = 0;
+-    
+-    /** \brief Get plugin version string (semantic versioning: major.minor.patch)
+-      * \returns Version string (e.g., "1.2.0")
+-      */
+-    virtual const char* pluginVersion() const = 0;
+-    
+-    /** \brief Get number of telemetry types in this plugin
+-      * \returns Count of registered types
+-      */
++
++    /// Plugin name, normally the app package's name (e.g. "ESCapps").
++    virtual const char *pluginName() const = 0;
++
++    /// Plugin version string.
++    virtual const char *pluginVersion() const = 0;
++
++    /// Number of types in this plugin.
+     virtual uint32_t numTypes() const = 0;
+-    
+-    /** \brief Get the i-th type handler (0 <= i < numTypes())
+-      * 
+-      * \param index Zero-based index into type list
+-      * 
+-      * \returns Pointer to type handler, nullptr if index out of bounds
+-      */
+-    virtual const LogSchemaTypeHandler* getType(uint32_t index) const = 0;
+-    
+-    /** \brief Get type handler by log code
+-      * 
+-      * \param code Log code to look up
+-      * 
+-      * \returns Pointer to type handler, nullptr if code not found
+-      */
+-    virtual const LogSchemaTypeHandler* getTypeByCode(uint32_t code) const = 0;
++
++    /// The i-th type handler (0 <= i < numTypes()), or nullptr.
++    virtual const LogSchemaTypeHandler *getType( uint32_t index ) const = 0;
+ };
+ 
+-/** \brief Template adapter that wraps existing log types for plugin registration
+-  *
+-  * Use this to wrap existing log type structs (like telem_fsm) that follow
+-  * the standard flatbuffer_log interface with static eventCode, verify(), etc.
+-  *
+-  * Example usage:
+-  * \code{.cpp}
+-  * #include "telem_fsm.hpp"
+-  * 
+-  * class MyPlugin : public LogSchemaPlugin {
+-  *     LogTypeHandlerAdapter<telem_fsm> m_fsmHandler;
+-  *     // ...
+-  *     const LogSchemaTypeHandler* getType(uint32_t i) const override {
+-  *         if (i == 0) return &m_fsmHandler;
+-  *         return nullptr;
+-  *     }
+-  * };
+-  * \endcode
+-  *
+-  * \tparam logT Log type struct (must have static eventCode, verify(), etc.)
+-  *
++/// True if logT has a static getAccessor( const std::string & ), as XWCToolkit's core types do.
++template <typename logT, typename = void>
++struct hasGetAccessor : std::false_type
++{
++};
++
++template <typename logT>
++struct hasGetAccessor<logT, std::void_t<decltype( logT::getAccessor( std::declval<const std::string &>() ) )>>
++    : std::true_type
++{
++};
++
++/// Handler for an existing log type, built from the functions every log type has.
++/** \tparam logT a log type (e.g. telem_fsm): static eventCode, verify and msgString; getAccessor if it has one.
+   * \ingroup logger
+   */
+-template<typename logT>
++template <typename logT>
+ class LogTypeHandlerAdapter : public LogSchemaTypeHandler
+ {
+-public:
+-    uint32_t logCode() const override {
++    std::string    m_typeName;
++    const uint8_t *m_schema{ nullptr };
++    unsigned int   m_schemaLen{ 0 };
++
++  public:
++    LogTypeHandlerAdapter( const char    *typeName,          ///< [in] the type's name, as in logCodes.dat
++                           const uint8_t *schema    = nullptr, ///< [in] the type's binary schema (.bfbs), for JSON
++                           unsigned int   schemaLen = 0        ///< [in] length of the binary schema
++                           )
++        : m_typeName( typeName ), m_schema( schema ), m_schemaLen( schemaLen )
++    {
++    }
++
++    flatlogs::eventCodeT logCode() const override
++    {
+         return logT::eventCode;
+     }
+-    
+-    const char* typeName() const override {
++
++    const char *typeName() const override
++    {
+         return m_typeName.c_str();
+     }
+-    
+-    void* deserialize(const uint8_t* data, size_t length) const override {
+-        // For now, just validate and return a copy of the data
+-        // Callers typically use the FlatBuffers accessors directly
+-        if (validate(data, length) != 0) return nullptr;
+-        
+-        uint8_t* copy = new uint8_t[length];
+-        std::memcpy(copy, data, length);
+-        return copy;
+-    }
+-    
+-    void deleteDeserialized(void* obj) const override {
+-        delete[] reinterpret_cast<uint8_t*>(obj);
+-    }
+-    
+-    int validate(const uint8_t* data, size_t length) const override {
+-        // Basic validation - check minimum size for FlatBuffers
+-        if (data == nullptr || length < 4) return -1;
+-        return 0;
+-    }
+-    
+-    /// Set the type name (call once during plugin construction)
+-    void setTypeName(const char* name) {
+-        m_typeName = name;
+-    }
+-    
+-    LogTypeHandlerAdapter(const char* name = "") : m_typeName(name) {}
+-    
+-private:
+-    std::string m_typeName;
++
++    bool verify( flatlogs::bufferPtrT &buffer, flatlogs::msgLenT len ) const override
++    {
++        return logT::verify( buffer, len );
++    }
++
++    std::ostream &stdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer ) const override
++    {
++        return flatlogs::stdFormat<logT>( ios, buffer );
++    }
++
++    std::ostream &shortStdFormat( std::ostream &ios, const std::string &appName, flatlogs::bufferPtrT &buffer ) const override
++    {
++        return flatlogs::stdShortFormat<logT>( ios, appName, buffer );
++    }
++
++    std::ostream &minStdFormat( std::ostream &ios, flatlogs::bufferPtrT &buffer ) const override
++    {
++        return flatlogs::minFormat<logT>( ios, buffer );
++    }
++
++    const uint8_t *binarySchema() const override
++    {
++        return m_schema;
++    }
++
++    unsigned int binarySchemaLength() const override
++    {
++        return m_schemaLen;
++    }
++
++    logMetaDetail memberAccessor( const std::string &memberName ) const override
++    {
++        if constexpr( hasGetAccessor<logT>::value )
++        {
++            return logT::getAccessor( memberName );
++        }
++        else // a type without member access (getAccessor is optional for an app package's types)
++        {
++            static_cast<void>( memberName );
++            return logMetaDetail();
++        }
++    }
+ };
+ 
+-/** \brief External C interface for dlopen/dlsym compatibility
+-  * 
+-  * Each plugin .so MUST implement these functions.
+-  * The extern "C" prevents C++ name mangling so dlsym() can find them.
+-  * 
+-  * Example implementation in your plugin:
++/// A plugin that holds a list of type handlers. The plugin generated by xwctk_add_log_plugin() is one of these.
++/** \ingroup logger
++  */
++class LogSchemaPluginList : public LogSchemaPlugin
++{
++    std::string                                         m_name;
++    std::string                                         m_version;
++    std::vector<std::unique_ptr<LogSchemaTypeHandler>> m_types;
++
++  public:
++    LogSchemaPluginList( const std::string &name, const std::string &version ) : m_name( name ), m_version( version )
++    {
++    }
++
++    /// Add a log type.
++    template <typename logT>
++    void add( const char *typeName, const uint8_t *schema = nullptr, unsigned int schemaLen = 0 )
++    {
++        m_types.push_back( std::make_unique<LogTypeHandlerAdapter<logT>>( typeName, schema, schemaLen ) );
++    }
++
++    const char *pluginName() const override
++    {
++        return m_name.c_str();
++    }
++
++    const char *pluginVersion() const override
++    {
++        return m_version.c_str();
++    }
++
++    uint32_t numTypes() const override
++    {
++        return static_cast<uint32_t>( m_types.size() );
++    }
++
++    const LogSchemaTypeHandler *getType( uint32_t index ) const override
++    {
++        return index < m_types.size() ? m_types[index].get() : nullptr;
++    }
++};
++
++/// \name Functions every plugin exports, with C linkage
++/** The loader looks these up with dlsym:
+   * \code{.cpp}
+-  * extern "C" {
+-  *     LogSchemaPlugin* create_schema_plugin() {
+-  *         return new MyInstrumentPlugin();
+-  *     }
+-  *     
+-  *     void destroy_schema_plugin(LogSchemaPlugin* plugin) {
+-  *         delete plugin;
+-  *     }
+-  * }
++  * extern "C" LogSchemaPlugin *create_schema_plugin();
++  * extern "C" void destroy_schema_plugin( LogSchemaPlugin * );
+   * \endcode
+-  * 
+   * \ingroup logger
+   */
+ /// @{
+-
+-/// Factory function
+-using CreateSchemaPluginFunc = LogSchemaPlugin* (*)();
+-
+-/// Destructor function
+-using DestroySchemaPluginFunc = void (*)(LogSchemaPlugin*);
+-
++using CreateSchemaPluginFunc  = LogSchemaPlugin *(*)();
++using DestroySchemaPluginFunc = void ( * )( LogSchemaPlugin * );
+ /// @}
+ 
+ } // namespace logger
+diff --git a/XWCTk/logger/tests/logPluginLoader_test.cpp b/XWCTk/logger/tests/logPluginLoader_test.cpp
+index 6e7c51ce..b587104d 100644
+--- a/XWCTk/logger/tests/logPluginLoader_test.cpp
++++ b/XWCTk/logger/tests/logPluginLoader_test.cpp
+@@ -1,174 +1,92 @@
+ /** \file logPluginLoader_test.cpp
+-  * \brief Unit tests for the plugin loader
++  * \brief Unit tests of the plugin interface and loader, without loading a library
+   * \ingroup logger
++  *
++  * Loading a real plugin and reading its entries is tested in xwctk_logPlugin_test.cpp.
+   */
+ 
+-#include "../../tests/catch2/catch.hpp"
++#include "../../../tests/catch2/catch.hpp"
++
++#include <algorithm>
+ 
+ #include "../plugin.hpp"
+ #include "../logPluginLoader.hpp"
++#include "../types/text_log.hpp"
+ 
+ using namespace MagAOX::logger;
+ 
+-// ============================================================================
+-// Test Plugin Implementation (for testing only)
+-// ============================================================================
+-
+-class TestHandler : public LogSchemaTypeHandler {
+-public:
+-    uint32_t logCode() const override { return 99999; }
+-    const char* typeName() const override { return "test_type"; }
+-    
+-    void* deserialize(const uint8_t* data, size_t length) override {
+-        if (length < 4) return nullptr;
+-        size_t* copy = new size_t(length);
+-        return copy;
+-    }
+-    
+-    void deleteDeserialized(void* obj) override {
+-        delete reinterpret_cast<size_t*>(obj);
+-    }
+-};
+-
+-class TestPlugin : public LogSchemaPlugin {
+-    TestHandler m_handler;
+-    
+-public:
+-    const char* pluginName() const override { return "Test Plugin"; }
+-    const char* pluginVersion() const override { return "1.0.0"; }
+-    uint32_t numTypes() const override { return 1; }
+-    
+-    const LogSchemaTypeHandler* getType(uint32_t index) const override {
+-        if (index == 0) return &m_handler;
+-        return nullptr;
+-    }
+-    
+-    const LogSchemaTypeHandler* getTypeByCode(uint32_t code) const override {
+-        if (code == m_handler.logCode()) return &m_handler;
+-        return nullptr;
+-    }
+-};
++TEST_CASE( "LogSchemaPluginList holds adapters for existing log types", "[logger][plugin]" )
++{
++    LogSchemaPluginList plugin( "Test Plugin", "1.0.0" );
++    plugin.add<text_log>( "text_log" );
+ 
+-// ============================================================================
+-// Unit Tests
+-// ============================================================================
++    REQUIRE( plugin.version == XWCTK_PLUGIN_VERSION );
++    REQUIRE( std::string( plugin.pluginName() ) == "Test Plugin" );
++    REQUIRE( std::string( plugin.pluginVersion() ) == "1.0.0" );
++    REQUIRE( plugin.numTypes() == 1 );
++    REQUIRE( plugin.getType( 1 ) == nullptr );
+ 
+-TEST_CASE("LogSchemaPlugin interface", "[logger][plugin]")
+-{
+-    TestPlugin plugin;
+-    
+-    SECTION("Plugin metadata")
+-    {
+-        REQUIRE(std::string(plugin.pluginName()) == "Test Plugin");
+-        REQUIRE(std::string(plugin.pluginVersion()) == "1.0.0");
+-        REQUIRE(plugin.numTypes() == 1);
+-        REQUIRE(plugin.version == XWCTK_PLUGIN_VERSION);
+-    }
+-    
+-    SECTION("Type handler access")
+-    {
+-        const LogSchemaTypeHandler* handler = plugin.getType(0);
+-        REQUIRE(handler != nullptr);
+-        REQUIRE(handler->logCode() == 99999);
+-        REQUIRE(std::string(handler->typeName()) == "test_type");
+-        
+-        REQUIRE(plugin.getType(1) == nullptr);
+-    }
+-    
+-    SECTION("Type lookup by code")
+-    {
+-        const LogSchemaTypeHandler* handler = plugin.getTypeByCode(99999);
+-        REQUIRE(handler != nullptr);
+-        REQUIRE(std::string(handler->typeName()) == "test_type");
+-        
+-        REQUIRE(plugin.getTypeByCode(12345) == nullptr);
+-    }
+-}
++    const LogSchemaTypeHandler *h = plugin.getType( 0 );
++    REQUIRE( h != nullptr );
++    REQUIRE( h->logCode() == flatlogs::eventCodeT( text_log::eventCode ) );
++    REQUIRE( std::string( h->typeName() ) == "text_log" );
+ 
+-TEST_CASE("LogSchemaTypeHandler deserialization", "[logger][plugin]")
+-{
+-    TestHandler handler;
+-    
+-    SECTION("Deserialize valid data")
+-    {
+-        uint8_t data[] = {0x01, 0x02, 0x03, 0x04, 0x05};
+-        void* obj = handler.deserialize(data, sizeof(data));
+-        REQUIRE(obj != nullptr);
+-        
+-        size_t* result = reinterpret_cast<size_t*>(obj);
+-        REQUIRE(*result == sizeof(data));
+-        
+-        handler.deleteDeserialized(obj);
+-    }
+-    
+-    SECTION("Deserialize too-small data returns nullptr")
+-    {
+-        uint8_t data[] = {0x01, 0x02};
+-        void* obj = handler.deserialize(data, sizeof(data));
+-        REQUIRE(obj == nullptr);
+-    }
+-    
+-    SECTION("Default validate returns success")
+-    {
+-        uint8_t data[] = {0x01, 0x02, 0x03, 0x04};
+-        REQUIRE(handler.validate(data, sizeof(data)) == 0);
+-    }
++    flatlogs::bufferPtrT buffer;
++    REQUIRE( flatlogs::logHeader::createLog<text_log>( buffer, { 1, 2 }, text_log::messageT( "adapter test" ),
++                                                       flatlogs::logPrio::LOG_INFO ) == 0 );
++    REQUIRE( h->verify( buffer, flatlogs::logHeader::msgLen( buffer ) ) );
++
++    std::stringstream ss;
++    h->stdFormat( ss, buffer );
++    REQUIRE( ss.str().find( "adapter test" ) != std::string::npos );
+ }
+ 
+-TEST_CASE("LogPluginLoader basic operations", "[logger][plugin]")
++TEST_CASE( "LogPluginLoader basic operations", "[logger][plugin]" )
+ {
+     LogPluginLoader loader;
+-    
+-    SECTION("Initial state")
+-    {
+-        REQUIRE(loader.numPlugins() == 0);
+-        REQUIRE(loader.numTypes() == 0);
+-    }
+-    
+-    SECTION("Add search paths")
++
++    SECTION( "Initial state" )
+     {
+-        loader.addSearchPath("/test/path1");
+-        loader.addSearchPath("/test/path2");
+-        loader.addSearchPath("/test/path1");  // Duplicate - should be ignored
++        REQUIRE( loader.numPlugins() == 0 );
++        REQUIRE( loader.numTypes() == 0 );
++        REQUIRE( loader.getRegisteredCodes().empty() );
++        REQUIRE( loader.getTypeHandler( 30999 ) == nullptr );
++        REQUIRE( loader.getTypeHandler( std::string( "no_such_type" ) ) == nullptr );
++        REQUIRE_FALSE( loader.hasType( 30999 ) );
+     }
+-    
+-    SECTION("Query non-existent type")
++
++    SECTION( "Search paths are listed once" )
+     {
+-        REQUIRE(loader.getTypeHandler(99999) == nullptr);
+-        REQUIRE(loader.hasType(99999) == false);
++        size_t n = loader.searchPaths().size();
++        loader.addSearchPath( "/test/path1" );
++        loader.addSearchPath( "/test/path1" );
++        REQUIRE( loader.searchPaths().size() == n + 1 );
+     }
+-    
+-    SECTION("Load from empty directory")
++
++    SECTION( "A missing folder adds nothing" )
+     {
+-        loader.addSearchPath("/nonexistent/path/that/does/not/exist");
+-        int loaded = loader.loadPlugins();
+-        REQUIRE(loaded == 0);
++        // The default folders may hold installed plugins, so compare with a loader that searches only those.
++        LogPluginLoader defaults;
++        int             fromDefaults = defaults.loadPlugins();
++        loader.addSearchPath( "/nonexistent/path/that/does/not/exist" );
++        REQUIRE( loader.loadPlugins() == fromDefaults );
+     }
+-    
+-    SECTION("Get registered codes from empty loader")
++
++    SECTION( "A file that is not a plugin is refused" )
+     {
+-        std::vector<uint32_t> codes = loader.getRegisteredCodes();
+-        REQUIRE(codes.empty());
++        REQUIRE( loader.loadPlugin( "/nonexistent/libnothing.so" ) == -1 );
++        REQUIRE( loader.numPlugins() == 0 );
+     }
+-    
+-    SECTION("Unload all")
++
++    SECTION( "Unload all" )
+     {
+         loader.unloadAll();
+-        REQUIRE(loader.numPlugins() == 0);
+-        REQUIRE(loader.numTypes() == 0);
++        REQUIRE( loader.numPlugins() == 0 );
++        REQUIRE( loader.numTypes() == 0 );
+     }
+ }
+ 
+-TEST_CASE("Plugin version compatibility", "[logger][plugin]")
++TEST_CASE( "Plugin interface version", "[logger][plugin]" )
+ {
+-    SECTION("Current version constant")
+-    {
+-        REQUIRE(XWCTK_PLUGIN_VERSION == 1);
+-    }
+-    
+-    SECTION("Plugin has correct version")
+-    {
+-        TestPlugin plugin;
+-        REQUIRE(plugin.version == XWCTK_PLUGIN_VERSION);
+-    }
++    REQUIRE( XWCTK_PLUGIN_VERSION == 2 );
+ }
+diff --git a/XWCTk/logger/tests/xwctk_logPlugin_test.cpp b/XWCTk/logger/tests/xwctk_logPlugin_test.cpp
+new file mode 100644
+index 00000000..30d0a68d
+--- /dev/null
++++ b/XWCTk/logger/tests/xwctk_logPlugin_test.cpp
+@@ -0,0 +1,149 @@
++/** \file xwctk_logPlugin_test.cpp
++  * \brief Entries of an app-package log type are read through the core's log functions, via its plugin
++  * \ingroup logger
++  *
++  * Uses XWCToolkit's test plugin (xwctk_testplugin/, built by xwctk_add_log_plugin() exactly like an app
++  * package's plugin). CTest sets XWCTK_PLUGIN_PATH to the folder holding it. The core's log functions are the
++  * ones logdump, logsurgeon, logManager, each app's terminal and INDI echo, and xrif2fits (logMeta) use.
++  */
++
++#include "../../../tests/testXWC.hpp"
++
++#include <cstdlib>
++#include <cstring>
++#include <filesystem>
++#include <sstream>
++#include <string>
++
++#include "../logPluginLoader.hpp"
++#include "../logMeta.hpp"
++#include "../generated/logStdFormat.hpp"
++#include "../generated/logVerify.hpp"
++#include "../generated/logCodeValid.hpp"
++#include "../generated/logMemberAccessor.hpp"
++
++#include "packageLogTypes.hpp" // the test plugin's types
++
++using namespace MagAOX::logger;
++
++namespace
++{
++
++flatlogs::bufferPtrT entry( float value, const std::string &label )
++{
++    flatlogs::bufferPtrT buffer;
++    REQUIRE( flatlogs::logHeader::createLog<xwctk_test_telem>(
++                 buffer, { 1, 2 }, xwctk_test_telem::messageT( value, label ), flatlogs::logPrio::LOG_TELEM ) == 0 );
++    return buffer;
++}
++
++} // namespace
++
++TEST_CASE( "The test plugin is found and loaded", "[logger][plugin]" )
++{
++    REQUIRE( std::getenv( "XWCTK_PLUGIN_PATH" ) != nullptr );
++    REQUIRE( getPluginLoader().numPlugins() >= 1 );
++    REQUIRE( getPluginLoader().hasType( xwctk_test_telem::eventCode ) );
++}
++
++TEST_CASE( "Codes and names of plugin types", "[logger][plugin]" )
++{
++    REQUIRE( logCodeValid( xwctk_test_telem::eventCode ) );
++    REQUIRE_FALSE( logCodeValidCore( xwctk_test_telem::eventCode ) );
++    REQUIRE_FALSE( logCodeValid( 30002 ) );
++
++    REQUIRE( eventCodeName( xwctk_test_telem::eventCode ) == "xwctk_test_telem" );
++    REQUIRE( eventCode( "xwctk_test_telem" ) == xwctk_test_telem::eventCode );
++    REQUIRE( eventCode( "no_such_type" ) == eventCodes::UNKNOWN );
++
++    // core types are unaffected
++    REQUIRE( eventCodeName( eventCodes::TEXT_LOG ) == "text_log" );
++    REQUIRE( eventCode( "text_log" ) == eventCodes::TEXT_LOG );
++}
++
++TEST_CASE( "Text formats of a plugin type show its values", "[logger][plugin]" )
++{
++    auto buffer = entry( 1.5, "hello" );
++
++    std::stringstream std_ss;
++    logStdFormat( std_ss, buffer );
++    REQUIRE( std_ss.str().find( "[xwctk test] value: 1.500000 label: hello" ) != std::string::npos );
++    REQUIRE( std_ss.str().find( "TELM" ) != std::string::npos );
++
++    std::stringstream short_ss;
++    logShortStdFormat( short_ss, "testApp", buffer );
++    REQUIRE( short_ss.str().find( "testApp" ) != std::string::npos );
++    REQUIRE( short_ss.str().find( "[xwctk test] value: 1.500000 label: hello" ) != std::string::npos );
++
++    std::stringstream min_ss;
++    logMinStdFormat( min_ss, buffer );
++    REQUIRE( min_ss.str().find( "[xwctk test] value: 1.500000 label: hello" ) != std::string::npos );
++}
++
++TEST_CASE( "JSON format of a plugin type shows its values", "[logger][plugin]" )
++{
++    auto buffer = entry( 2.25, "json" );
++
++    std::stringstream ss;
++    logJsonFormat( ss, buffer );
++    const std::string json = ss.str();
++    INFO( json );
++    REQUIRE( json.find( "\"ec\": \"xwctk_test_telem\"" ) != std::string::npos );
++    REQUIRE( json.find( "2.25" ) != std::string::npos );
++    REQUIRE( json.find( "\"json\"" ) != std::string::npos );
++}
++
++TEST_CASE( "Plugin types are verified, and corrupt entries rejected", "[logger][plugin]" )
++{
++    auto buffer = entry( 3, "verify" );
++    auto len    = flatlogs::logHeader::msgLen( buffer );
++    REQUIRE( logVerify( xwctk_test_telem::eventCode, buffer, len ) );
++
++    // logMeta (used by xrif2fits) verifies entries with its own switch; plugin types reach their plugin
++    REQUIRE( verifyLogEntry( xwctk_test_telem::eventCode, buffer.get() ) );
++
++    std::memset( flatlogs::logHeader::messageBuffer( buffer ), 0xff, 4 );
++    REQUIRE_FALSE( logVerify( xwctk_test_telem::eventCode, buffer, len ) );
++}
++
++TEST_CASE( "Members of plugin types are reachable through logMemberAccessor", "[logger][plugin]" )
++{
++    auto buffer = entry( 4.5, "member" );
++
++    auto detail = logMemberAccessor( xwctk_test_telem::eventCode, "value" );
++    REQUIRE( detail.accessor != nullptr );
++    REQUIRE( detail.keyword == "TEST VALUE" );
++    float v = reinterpret_cast<float ( * )( void * )>( detail.accessor )( flatlogs::logHeader::messageBuffer( buffer ) );
++    REQUIRE( v == 4.5 );
++}
++
++TEST_CASE( "A second plugin with the same code is refused", "[logger][plugin]" )
++{
++    // Load the test plugin, then a copy of it under another file name: its type's code is taken
++    const LogSchemaTypeHandler *h = getPluginLoader().getTypeHandler( xwctk_test_telem::eventCode );
++    REQUIRE( h != nullptr );
++
++    std::filesystem::path dir = std::getenv( "XWCTK_PLUGIN_PATH" );
++    std::filesystem::path original;
++    for( const auto &f : std::filesystem::directory_iterator( dir ) )
++    {
++        if( f.path().extension() == ".so" )
++        {
++            original = f.path();
++        }
++    }
++    REQUIRE_FALSE( original.empty() );
++
++    auto copy = std::filesystem::temp_directory_path() / ( "xwctk_plugin_copy_" + std::to_string( getpid() ) + ".so" );
++    std::filesystem::copy_file( original, copy, std::filesystem::copy_options::overwrite_existing );
++
++    LogPluginLoader loader;
++    REQUIRE( loader.loadPlugin( original.string() ) == 0 );
++    REQUIRE( loader.numTypes() == 1 );
++    REQUIRE( loader.loadPlugin( copy.string() ) == 0 ); // the plugin loads, its clashing type does not
++    REQUIRE( loader.numPlugins() == 2 );
++    REQUIRE( loader.numTypes() == 1 );
++
++    loader.unloadAll();
++    std::filesystem::remove( copy );
++}
+diff --git a/XWCTk/logger/tests/xwctk_testplugin/logCodes.dat b/XWCTk/logger/tests/xwctk_testplugin/logCodes.dat
+new file mode 100644
+index 00000000..70e5e2fd
+--- /dev/null
++++ b/XWCTk/logger/tests/xwctk_testplugin/logCodes.dat
+@@ -0,0 +1,5 @@
++# Log types of XWCToolkit's test plugin, built like an app package's plugin (cmake/XWCTkLogPlugin.cmake).
++# Used by ../xwctk_logPlugin_test.cpp. The code is outside the core's codes.
++#
++# Type name          Code     Schema
++xwctk_test_telem     30001    xwctk_test_telem
+diff --git a/XWCTk/logger/tests/xwctk_testplugin/types/schemas/xwctk_test_telem.fbs b/XWCTk/logger/tests/xwctk_testplugin/types/schemas/xwctk_test_telem.fbs
+new file mode 100644
+index 00000000..9af701e8
+--- /dev/null
++++ b/XWCTk/logger/tests/xwctk_testplugin/types/schemas/xwctk_test_telem.fbs
+@@ -0,0 +1,12 @@
++// Schema of XWCToolkit's test plugin type xwctk_test_telem.
++namespace MagAOX.logger;
++
++table Xwctk_test_telem_fb
++{
++   /// a number
++   value:float;
++   /// a label
++   label:string;
++}
++
++root_type Xwctk_test_telem_fb;
+diff --git a/XWCTk/logger/tests/xwctk_testplugin/types/xwctk_test_telem.hpp b/XWCTk/logger/tests/xwctk_testplugin/types/xwctk_test_telem.hpp
+new file mode 100644
+index 00000000..4af29973
+--- /dev/null
++++ b/XWCTk/logger/tests/xwctk_testplugin/types/xwctk_test_telem.hpp
+@@ -0,0 +1,74 @@
++/** \file xwctk_test_telem.hpp
++  * \brief Log type of XWCToolkit's test plugin, written like an app package's log type
++  * \ingroup logger_types
++  */
++
++#ifndef logger_types_xwctk_test_telem_hpp
++#define logger_types_xwctk_test_telem_hpp
++
++#include "generated/xwctk_test_telem_generated.h"
++#include <XWCTk/logger/types/flatbuffer_log.hpp>
++
++namespace MagAOX
++{
++namespace logger
++{
++
++/// A telemetry-style type with a number and a string, for testing plugins.
++struct xwctk_test_telem : public flatbuffer_log
++{
++    static constexpr flatlogs::eventCodeT eventCode    = eventCodes::XWCTK_TEST_TELEM;
++    static constexpr flatlogs::logPrioT   defaultLevel = flatlogs::logPrio::LOG_TELEM;
++
++    /// The message
++    struct messageT : public fbMessage
++    {
++        messageT( const float &value, const std::string &label )
++        {
++            auto _label = builder.CreateString( label );
++            auto fp     = CreateXwctk_test_telem_fb( builder, value, _label );
++            builder.Finish( fp );
++        }
++    };
++
++    static bool verify( flatlogs::bufferPtrT &logBuff, flatlogs::msgLenT len )
++    {
++        auto verifier = flatbuffers::Verifier( static_cast<uint8_t *>( flatlogs::logHeader::messageBuffer( logBuff ) ),
++                                               static_cast<size_t>( len ) );
++        return VerifyXwctk_test_telem_fbBuffer( verifier );
++    }
++
++    static std::string msgString( void *msgBuffer, flatlogs::msgLenT len )
++    {
++        static_cast<void>( len );
++        auto        fbs = GetXwctk_test_telem_fb( msgBuffer );
++        std::string msg = "[xwctk test] value: " + std::to_string( fbs->value() ) + " label: ";
++        if( fbs->label() )
++        {
++            msg += fbs->label()->c_str();
++        }
++        return msg;
++    }
++
++    static float value( void *msgBuffer )
++    {
++        return GetXwctk_test_telem_fb( msgBuffer )->value();
++    }
++
++    static logMetaDetail getAccessor( const std::string &member )
++    {
++        if( member == "value" )
++        {
++            return logMetaDetail( { "TEST VALUE",
++                                    logMeta::valTypes::Float,
++                                    logMeta::metaTypes::State,
++                                    reinterpret_cast<void *>( &value ) } );
++        }
++        return logMetaDetail();
++    }
++};
++
++} // namespace logger
++} // namespace MagAOX
++
++#endif // logger_types_xwctk_test_telem_hpp
+diff --git a/cmake/XWCTkLogPlugin.cmake b/cmake/XWCTkLogPlugin.cmake
+new file mode 100644
+index 00000000..b722d2d5
+--- /dev/null
++++ b/cmake/XWCTkLogPlugin.cmake
+@@ -0,0 +1,198 @@
++# XWCTkLogPlugin.cmake: build an app package's log types into a plugin that XWCToolkit loads at run time.
++#
++# An app package keeps its log types like the core keeps its own (see XWCTk/logger):
++#
++#   <logger folder>/logCodes.dat             one line per type: <type name> <event code> <schema name>
++#   <logger folder>/types/<type>.hpp         the type's header (like XWCTk/logger/types/telem_stage.hpp)
++#   <logger folder>/types/schemas/<s>.fbs    the flatbuffers schemas
++#
++# and builds them with one call:
++#
++#   xwctk_add_log_plugin(<target> NAME <package name> PREFIX <prefix>
++#                        [LOGGER_DIR <logger folder>]   default: the current source folder
++#                        [VERSION <version>]            default: PROJECT_VERSION
++#                        [SOURCES <files>...]           extra sources, e.g. types/telem.cpp defining lastRecord
++#                        [NO_INSTALL])
++#
++# This
++#  - stops with an error if a type's event code or name is already a core type (see XWCTk_LOGCODES_FILE);
++#  - runs flatlogcodes and flatc into the build folder (nothing is written to the source folder);
++#  - builds <target>, a static library for the package's apps: they link it and include "packageLogTypes.hpp",
++#    which includes all the package's types;
++#  - builds <target>_plugin, the plugin (see XWCTk/logger/plugin.hpp): a module that XWCToolkit loads at run time;
++#  - installs the plugin, logCodes.dat and the schemas to <XWCTk_PLUGIN_DIR>/<package name>/.
++#
++# PREFIX must be a C identifier; it prefixes the functions flatlogcodes generates for the package.
++# Event codes: a type that comes from MagAOX keeps MagAOX's code; new types use a range agreed for the package.
++# Clashes between packages are reported when the plugins are loaded.
++
++include_guard(GLOBAL)
++
++# Read a logCodes.dat file into lists of codes and names.
++function(_xwctk_read_logcodes file codes_var names_var)
++    set(codes "")
++    set(names "")
++    file(STRINGS "${file}" lines)
++    foreach(line IN LISTS lines)
++        string(REGEX REPLACE "#.*" "" line "${line}")
++        if(line MATCHES "^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]+([0-9]+)[ \t]+([A-Za-z_][A-Za-z0-9_]*)")
++            list(APPEND names "${CMAKE_MATCH_1}")
++            list(APPEND codes "${CMAKE_MATCH_2}")
++        endif()
++    endforeach()
++    set(${codes_var} "${codes}" PARENT_SCOPE)
++    set(${names_var} "${names}" PARENT_SCOPE)
++endfunction()
++
++function(xwctk_add_log_plugin target)
++    cmake_parse_arguments(P "NO_INSTALL" "NAME;PREFIX;LOGGER_DIR;VERSION" "SOURCES" ${ARGN})
++
++    if(NOT P_NAME OR NOT P_PREFIX)
++        message(FATAL_ERROR "xwctk_add_log_plugin(${target}): NAME and PREFIX are required")
++    endif()
++    if(NOT P_LOGGER_DIR)
++        set(P_LOGGER_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
++    endif()
++    get_filename_component(P_LOGGER_DIR "${P_LOGGER_DIR}" ABSOLUTE)
++    if(NOT P_VERSION)
++        set(P_VERSION "${PROJECT_VERSION}")
++    endif()
++
++    # XWCToolkit's own build defines the target XWCTk; an installed XWCToolkit defines XWCTk::XWCTk.
++    if(TARGET XWCTk::XWCTk)
++        set(xwctk_lib XWCTk::XWCTk)
++    else()
++        set(xwctk_lib XWCTk)
++    endif()
++
++    # 1. Event codes and names must not be core types
++    set(codes_file "${P_LOGGER_DIR}/logCodes.dat")
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${codes_file}" "${XWCTk_LOGCODES_FILE}")
++    _xwctk_read_logcodes("${XWCTk_LOGCODES_FILE}" core_codes core_names)
++    _xwctk_read_logcodes("${codes_file}" pkg_codes pkg_names)
++    foreach(name code IN ZIP_LISTS pkg_names pkg_codes)
++        list(FIND core_codes "${code}" i)
++        if(NOT i EQUAL -1)
++            list(GET core_names ${i} core_name)
++            message(FATAL_ERROR "${P_NAME}: log type ${name} uses event code ${code}, which is the core type ${core_name}")
++        endif()
++        list(FIND core_names "${name}" i)
++        if(NOT i EQUAL -1)
++            message(FATAL_ERROR "${P_NAME}: log type ${name} has the name of a core type")
++        endif()
++    endforeach()
++
++    # 2. Generate the headers in the build folder, laid out like the source folder
++    set(gen "${CMAKE_CURRENT_BINARY_DIR}/${target}_logger")
++    file(GLOB schemas CONFIGURE_DEPENDS "${P_LOGGER_DIR}/types/schemas/*.fbs")
++    file(GLOB type_headers CONFIGURE_DEPENDS "${P_LOGGER_DIR}/types/*.hpp")
++    foreach(h IN LISTS type_headers)
++        get_filename_component(hn "${h}" NAME)
++        configure_file("${h}" "${gen}/types/${hn}" COPYONLY) # generated/logTypes.hpp includes ../types/<type>.hpp
++    endforeach()
++
++    set(generated
++        "${gen}/generated/logCodes.hpp"
++        "${gen}/generated/logTypes.hpp"
++        "${gen}/generated/logStdFormat.hpp"
++        "${gen}/generated/logVerify.hpp"
++        "${gen}/generated/logCodeValid.hpp"
++        "${gen}/generated/logMemberAccessor.hpp"
++        "${gen}/generated/logPluginTypes.hpp"
++        "${gen}/generated/binarySchemataDeclarations.inc")
++    set(flatlogcodes_deps "")
++    if(TARGET flatlogcodes)
++        set(flatlogcodes_deps flatlogcodes)
++    endif()
++    add_custom_command(
++        OUTPUT ${generated}
++        COMMAND "${CMAKE_COMMAND}" -E make_directory "${gen}/generated" "${gen}/types/generated"
++        COMMAND "${XWCTk_FLATLOGCODES}" "${gen}" "${P_PREFIX}"
++        WORKING_DIRECTORY "${P_LOGGER_DIR}"
++        DEPENDS "${codes_file}" ${schemas} ${flatlogcodes_deps}
++        COMMENT "${P_NAME}: generating log type code (flatlogcodes, flatc)"
++        VERBATIM)
++
++    find_program(XWCTK_XXD_EXECUTABLE xxd REQUIRED)
++    add_custom_command(
++        OUTPUT "${gen}/generated/binarySchemata.inc"
++        COMMAND "${CMAKE_COMMAND}" -DBFBS_DIR=${gen}/types/generated -DOUTPUT_FILE=${gen}/generated/binarySchemata.inc
++                -DXXD=${XWCTK_XXD_EXECUTABLE} -P "${XWCTk_CMAKE_DIR}/generateBinarySchemata.cmake"
++        DEPENDS "${gen}/generated/logCodes.hpp"
++        COMMENT "${P_NAME}: generating binarySchemata.inc"
++        VERBATIM)
++
++    # 3. The plugin itself
++    file(CONFIGURE OUTPUT "${gen}/${target}_plugin.cpp" CONTENT [=[
++// Generated by xwctk_add_log_plugin() (XWCTkLogPlugin.cmake) for @P_NAME@. Do not edit.
++#include <XWCTk/logger/plugin.hpp>
++#include "generated/logPluginTypes.hpp"
++
++namespace
++{
++class plugin : public MagAOX::logger::LogSchemaPluginList
++{
++  public:
++    plugin() : LogSchemaPluginList( "@P_NAME@", "@P_VERSION@" )
++    {
++        MagAOX::logger::@P_PREFIX@_addPluginTypes( *this );
++    }
++};
++} // namespace
++
++extern "C" MagAOX::logger::LogSchemaPlugin *create_schema_plugin()
++{
++    return new plugin();
++}
++
++extern "C" void destroy_schema_plugin( MagAOX::logger::LogSchemaPlugin *p )
++{
++    delete p;
++}
++]=] @ONLY)
++
++    # One header for the package's apps (and its telem.cpp) to include: all of the package's types
++    file(CONFIGURE OUTPUT "${gen}/packageLogTypes.hpp" CONTENT [=[
++// Generated by xwctk_add_log_plugin() for @P_NAME@: all of the package's log types. Do not edit.
++#include "generated/logTypes.hpp"
++]=] @ONLY)
++
++    # The types, for the package's apps: a static library, so installed apps need nothing at run time to find it
++    file(CONFIGURE OUTPUT "${gen}/${target}_types.cpp" CONTENT [=[
++// Generated by xwctk_add_log_plugin() for @P_NAME@: compiles the package's type headers once. Do not edit.
++#include "packageLogTypes.hpp"
++]=] @ONLY)
++    add_library(${target} STATIC "${gen}/${target}_types.cpp" ${P_SOURCES} ${generated}
++                "${gen}/generated/binarySchemata.inc")
++    set_target_properties(${target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
++    target_include_directories(${target} PUBLIC
++        "${gen}" "${gen}/generated" "${gen}/types" "${gen}/types/generated"
++        "${P_LOGGER_DIR}" "${P_LOGGER_DIR}/types")
++    if(XWCTk_INCLUDE_ROOT) # XWCToolkit's own build: <XWCTk/logger/...> from the source folder
++        target_include_directories(${target} PUBLIC "${XWCTk_INCLUDE_ROOT}")
++    endif()
++    target_link_libraries(${target} PUBLIC ${xwctk_lib})
++    if(FLATBUFFERSLIB) # for the package's apps; the plugin itself needs only flatbuffers' headers
++        target_link_libraries(${target} INTERFACE ${FLATBUFFERSLIB})
++    endif()
++
++    # The plugin: a module that XWCToolkit loads at run time (dlopen); nothing links it
++    add_library(${target}_plugin MODULE "${gen}/${target}_plugin.cpp")
++    target_link_libraries(${target}_plugin PRIVATE ${target})
++    set_target_properties(${target}_plugin PROPERTIES
++        OUTPUT_NAME "${target}"
++        CXX_VISIBILITY_PRESET default
++        XWCTK_PLUGIN_NAME "${P_NAME}")
++
++    # 4. Install: the plugin, and the code list and schemas (for tools that read logs outside C++)
++    if(NOT P_NO_INSTALL)
++        if(NOT XWCTk_PLUGIN_DIR)
++            message(FATAL_ERROR "xwctk_add_log_plugin(${target}): XWCTk_PLUGIN_DIR is not set")
++        endif()
++        install(TARGETS ${target}_plugin LIBRARY DESTINATION "${XWCTk_PLUGIN_DIR}/${P_NAME}")
++        install(FILES "${codes_file}" DESTINATION "${XWCTk_PLUGIN_DIR}/${P_NAME}")
++        if(schemas)
++            install(FILES ${schemas} DESTINATION "${XWCTk_PLUGIN_DIR}/${P_NAME}/schemas")
++        endif()
++    endif()
++endfunction()
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 1023990d..4b672320 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -43,6 +43,11 @@ if(EXISTS "${PROJECT_SOURCE_DIR}/sync/skip-tests.txt")
+     endforeach()
+ endif()
+ 
++# XWCToolkit's test plugin, built like an app package's (cmake/XWCTkLogPlugin.cmake), in a folder of its own
++xwctk_add_log_plugin(xwctk_testplugin NAME XWCToolkitTestPlugin PREFIX xwctktest
++    LOGGER_DIR "${PROJECT_SOURCE_DIR}/XWCTk/logger/tests/xwctk_testplugin" NO_INSTALL)
++set_target_properties(xwctk_testplugin_plugin PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/testplugins")
++
+ set(TEST_COUNT 0)
+ foreach(src IN LISTS TEST_SOURCES)
+     file(RELATIVE_PATH rel "${PROJECT_SOURCE_DIR}" "${src}")
+@@ -67,6 +72,11 @@ foreach(src IN LISTS TEST_SOURCES)
+     set_target_properties(${target} PROPERTIES DISABLE_PRECOMPILE_HEADERS ON)
+     get_filename_component(dir "${src}" DIRECTORY)
+     add_test(NAME ${name} COMMAND ${target})
++    if(name STREQUAL "XWCTk/logger/tests/xwctk_logPlugin_test")
++        target_link_libraries(${target} PRIVATE xwctk_testplugin)
++        add_dependencies(${target} xwctk_testplugin_plugin)
++        set_tests_properties(${name} PROPERTIES ENVIRONMENT "XWCTK_PLUGIN_PATH=${CMAKE_CURRENT_BINARY_DIR}/testplugins")
++    endif()
+     math(EXPR TEST_COUNT "${TEST_COUNT} + 1")
+ endforeach()
+ message(STATUS "Tests registered: ${TEST_COUNT} (from tests/tests.list and XWCToolkit's own tests)")

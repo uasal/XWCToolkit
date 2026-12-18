@@ -1,0 +1,113 @@
+# sync/exclude.txt: what XWCToolkit never takes from MagAOX.
+# Applied by sync/mirror_callback.py to every mirrored commit, so these items never appear in XWCToolkit's history.
+# Paths are in XWCToolkit's layout; * matches within a path. 'logtype:<name>' leaves out a log type: its header,
+# its schema, and its lines in logCodes.dat, telem.cpp, logMeta.cpp and the accessor test.
+# Any #include of a left-out file is removed from the files that are kept.
+# Items can only be added here before they are first mirrored.
+
+# MagAOX's Make build: XWCToolkit builds with CMake
+*/Makefile
+tests/Makefile.one
+tests/testMagAOX.bash
+
+# EDT frame-grabber camera base class (needs EDT's proprietary SDK) and MagAOX's stand-in for the SDK header
+XWCTk/app/dev/edtCamera.hpp
+tests/edtinc.h
+
+# Tests only of left-out log types
+XWCTk/logger/tests/dmPipelineTelemetry_test.cpp
+XWCTk/logger/tests/dmSyncoTelemetry_test.cpp
+XWCTk/logger/tests/gpuTelemetry_test.cpp
+XWCTk/logger/tests/irqTelemetry_test.cpp
+XWCTk/logger/tests/raidTelemetry_test.cpp
+XWCTk/logger/tests/savingTelemetry_test.cpp
+
+# Tests mixing core features with left-out log types: XWCToolkit carries its own versions (sync/replaced-tests.txt)
+XWCTk/logger/tests/logMeta_test.cpp
+XWCTk/logger/tests/pduTelemetry_test.cpp
+XWCTk/logger/tests/dmTimingTelemetry_test.cpp
+XWCTk/app/dev/tests/telemeter_test.cpp
+XWCTk/app/dev/tests/telemeter_test.hpp
+
+# Log types the core library does not use: they belong with the apps that write them, as plugins.
+# The core keeps the types listed in sync/core-logtypes.txt; every other MagAOX log type is left out here.
+logtype:loop_closed
+logtype:loop_paused
+logtype:loop_open
+logtype:observer
+logtype:ao_operator
+logtype:pico_channel
+logtype:telem_fxngen
+logtype:ttmmod_params
+logtype:ocam_temps
+logtype:cred2_temps
+logtype:saving_start
+logtype:saving_stop
+logtype:telem_saving
+logtype:telem_saving_state
+logtype:telem_telpos
+logtype:telem_teldata
+logtype:telem_telvane
+logtype:telem_telenv
+logtype:telem_telcat
+logtype:telem_telsee
+logtype:telem_tcsi_tiptilt
+logtype:telem_tcsi_focus
+logtype:telem_tcsi_labmode
+logtype:telem_zaber
+logtype:telem_pico
+logtype:telem_position
+logtype:telem_psfacq
+logtype:telem_pokecenter
+logtype:telem_pupilfit
+logtype:telem_pupilfit_state
+logtype:telem_alignloop
+logtype:telem_rhusb
+logtype:telem_temps
+logtype:telem_coretemps
+logtype:telem_coreloads
+logtype:telem_drivetemps
+logtype:telem_usage
+logtype:telem_gpu
+logtype:telem_irq
+logtype:telem_raid
+logtype:telem_cooler
+logtype:telem_chrony_status
+logtype:telem_chrony_stats
+logtype:telem_dmspeck
+logtype:telem_dmsynco
+logtype:telem_counteroffload
+logtype:telem_po4ao
+logtype:telem_ocamdelay
+logtype:telem_dmmodes
+logtype:telem_loopgain
+logtype:telem_modalgainopt
+logtype:telem_blockgains
+logtype:telem_offloading
+logtype:telem_w2tcsoffloader
+logtype:telem_flowrpm
+logtype:telem_pi335
+logtype:telem_sparkleclock
+logtype:telem_poltrack
+logtype:telem_adctrack
+logtype:telem_qwptrack
+logtype:telem_qwppupil
+logtype:telem_pdu
+logtype:telem_ups
+# headers shared only by left-out codes
+logtype:saving_state_change
+logtype:telem_tcsi_offload
+
+# Stand-ins for vendor SDK headers (Hamamatsu DCAM, Teledyne PICam/PVCAM), used only by MagAOX's app tests
+tests/dcam/*
+tests/picam/*
+tests/pvcam/*
+# Test of MagAOX's Make test runner, which XWCToolkit does not take
+tests/test_testMagAOX.py
+
+# qmake project files: XWCToolkit builds the GUI harness with CMake
+*.pro
+*.pri
+
+# Python helper tied to MagAO-X's three DMs (woofer, tweeter, ncpc) and MagAO-X's magpyx library
+magaox-python/magaox/deformable_mirror.py

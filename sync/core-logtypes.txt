@@ -1,0 +1,26 @@
+# sync/core-logtypes.txt: the MagAOX log types XWCToolkit's core keeps: those that core library code or a core
+# tool writes or reads, and general-purpose types used by general-purpose tools (at the end). Every other MagAOX
+# log type is listed as 'logtype:' in sync/exclude.txt and belongs with the app that writes it, as that app's
+# plugin. The sync stops when MagAOX adds a log type that is in neither list.
+git_state
+text_log
+state_change
+software_log
+config_log
+indidriver_start
+indidriver_stop
+outlet_state
+outlet_channel_state
+telem_stage
+telem_pokeloop
+telem_stdcam
+telem_dmtimings
+telem_fgtimings
+telem_fgstage
+telem_fgtrace
+telem_outlet
+# General-purpose types that general-purpose tools use:
+# user_log: notes posted by observers (observerCtrl, xlog); MagAOX's logdump test also uses it
+user_log
+# telem_observer: observation metadata (observerCtrl); magaox-python's db and quicklook build on it
+telem_observer

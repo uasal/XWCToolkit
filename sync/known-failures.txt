@@ -1,0 +1,7 @@
+# sync/known-failures.txt: tests known to fail for reasons outside this sync, each with the reason.
+# sync/build_and_test.sh reports failures as "known" (listed here) or "NEW". Remove an entry once fixed.
+# Format: <test name, as ctest shows it>  <reason>
+
+XWCTk/app/tests/MagAOXApp_test   MagAOX bug: MagAOX dev changed MagAOXApp's default powerOnWait from 0 to 55 (520e5e8e, 2026-04-12) but its test still expects 0 (line 740).
+XWCTk/app/tests/MagAOXAppExecute_test   Also fails on XWCToolkit main before the sync (2 assertions there, 1 here: section "appLogic failure"). Cause not identified; the test runs a full app and depends on how the machine is set up.
+test_gui_roi   MagAOX's test of the roi widget (built only with -DXWCTK_BUILD_GUI=ON): with Ubuntu 24.04's Qt 5.15.13, setting the centre field to "nan" or "inf" sends a centre of 0 (2 assertions). Not yet checked in MagAO-X's own environment.

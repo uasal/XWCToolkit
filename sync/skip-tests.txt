@@ -1,0 +1,5 @@
+# sync/skip-tests.txt: MagAOX tests that are part of XWCToolkit but are not built, each with the reason.
+# Read by tests/CMakeLists.txt; listed in the build report. Remove an entry once MagAOX fixes the test.
+# Format: <test path, as in tests/tests.list but relative to the repository root>  <reason>
+
+utils/xindiserver/tests/xindiserver_test   Does not compile in MagAOX dev either (561904658f): xindiserver.hpp befriends libXWCTest::xindiserverTest::xindiserver_test, but the test defines MagAOX::app::xindiserver_test (both changed in MagAOX merge d5d93728, 2026-10-01).

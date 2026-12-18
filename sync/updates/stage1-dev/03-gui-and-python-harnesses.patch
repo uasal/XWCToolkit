@@ -1,0 +1,306 @@
+The optional GUI and Python harnesses, both off by default.
+
+- XWCTK_BUILD_GUI: builds MagAOX's GUI widget tests with Qt 5 and Qwt, and installs the GUI harness (gui/) to
+  include/XWCTk/gui. cmake/XWCTkGui.cmake, installed: xwctk_add_gui(), with which app packages build GUIs.
+- XWCTK_BUILD_PYTHON: tests that the Python harness (magaox-python) imports with XWCTK_PYTHON (default
+  /opt/conda/envs/xwctk/bin/python), and installs it into that environment, with scripts/write_magaox_pidfile.
+  cmake/XWCTkPython.cmake, installed: xwctk_add_python_app(), with which app packages install Python apps.
+- .gitignore: Python build files. README: the options, GUIs and Python apps of app packages.
+
+diff --git a/.gitignore b/.gitignore
+index 059b6b9d..12e2dfc5 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -6,3 +6,7 @@ XWCTk/logger/types/generated/
+ 
+ # Default build folder of sync/build_and_test.sh
+ _build/
++# Python
++__pycache__/
++*.pyc
++*.egg-info/
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c723d1ab..61abb764 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -226,6 +226,21 @@ set(XWCTk_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
+ set(XWCTk_PLUGIN_DIR "${XWCTK_PLUGIN_PATH}")
+ include(XWCTkLogPlugin)
+ 
++# Optional harnesses, off by default: XWCToolkit itself needs neither Qt nor Python.
++# The GUI harness (gui/): Qt 5 and Qwt; app packages build GUIs with xwctk_add_gui() (cmake/XWCTkGui.cmake).
++option(XWCTK_BUILD_GUI "Build, test and install the GUI harness (needs Qt 5 and Qwt)" OFF)
++if(XWCTK_BUILD_GUI)
++    add_subdirectory(gui)
++endif()
++# The Python harness (magaox-python/, scripts/write_magaox_pidfile): installed into a conda environment; app
++# packages install Python apps with xwctk_add_python_app() (cmake/XWCTkPython.cmake).
++option(XWCTK_BUILD_PYTHON "Install the Python harness into the conda environment XWCTK_PYTHON" OFF)
++set(XWCTK_PYTHON "/opt/conda/envs/xwctk/bin/python" CACHE FILEPATH "Python of the conda environment for Python apps")
++if(XWCTK_BUILD_PYTHON)
++    include(XWCTkPython)
++    xwctk_python_harness()
++endif()
++
+ # Tests - controlled by BUILD_TESTING (from CTest, default ON)
+ # Disable with: cmake -DBUILD_TESTING=OFF ..
+ if(BUILD_TESTING)
+diff --git a/Config.cmake.in b/Config.cmake.in
+index f3734ff3..14a6b190 100644
+--- a/Config.cmake.in
++++ b/Config.cmake.in
+@@ -25,6 +25,15 @@ set(XWCTk_LOGCODES_FILE "${PACKAGE_PREFIX_DIR}/share/XWCTk/logger/logCodes.dat")
+ find_program(XWCTk_FLATLOGCODES flatlogcodes HINTS "${PACKAGE_PREFIX_DIR}/bin" NO_DEFAULT_PATH REQUIRED)
+ include("${CMAKE_CURRENT_LIST_DIR}/XWCTkLogPlugin.cmake")
+ 
++# The optional harnesses: xwctk_add_gui() needs XWCToolkit built with XWCTK_BUILD_GUI=ON, xwctk_add_python_app()
++# with XWCTK_BUILD_PYTHON=ON (both stop with an explanation otherwise)
++set(XWCTk_GUI_DIR "${PACKAGE_PREFIX_DIR}/include/XWCTk/gui")
++if(NOT XWCTK_PYTHON)
++    set(XWCTK_PYTHON "@XWCTK_PYTHON@")
++endif()
++include("${CMAKE_CURRENT_LIST_DIR}/XWCTkGui.cmake")
++include("${CMAKE_CURRENT_LIST_DIR}/XWCTkPython.cmake")
++
+ # For app packages' tests: Catch2's shared main, as MagAOX's app tests are built (include/XWCTk/tests also holds
+ # catch2/, testXWC.hpp, testMacrosINDI.hpp and outletAppTest.hpp)
+ set(XWCTk_TEST_MAIN "${PACKAGE_PREFIX_DIR}/include/XWCTk/tests/testMain.cpp")
+diff --git a/README.md b/README.md
+index 2e1ea791..c7f9fa4b 100644
+--- a/README.md
++++ b/README.md
+@@ -64,6 +64,9 @@ The following options are available on build. They do not need to be set, but ca
+ | `BUILD_SHARED_LIBS`         | ON                    | Build all libraries as shared libraries |
+ | `MXLIB_MILK`                | TRUE                  | Enable milk (required by mxlib) |
+ | `XWCTK_BUILD_<utility>`     | ON                    | Build the utility `<utility>` (one option per utility listed in section 3), and its tests |
++| `XWCTK_BUILD_GUI`           | OFF                   | Build, test and install the GUI harness (needs Qt 5 and Qwt) |
++| `XWCTK_BUILD_PYTHON`        | OFF                   | Test and install the Python harness, into the conda environment of `XWCTK_PYTHON` |
++| `XWCTK_PYTHON`              | `/opt/conda/envs/xwctk/bin/python` | Python of that conda environment |
+ 
+ #### 2.2 Paths
+ 
+@@ -132,6 +135,15 @@ copied from MagAOX keep MagAOX's codes; new types use a block of 100 codes from
+ XWCTkapps' `logger/logCodes.dat` describes. The plugin interface is `XWCTk/logger/plugin.hpp`;
+ `XWCTk/logger/logPluginLoader.hpp` lists where plugins are searched for, and the rules for setuid programs.
+ 
++### GUIs and Python apps
++
++With `-DXWCTK_BUILD_GUI=ON`, XWCToolkit installs MagAOX's GUI harness (its GUI library, generic widgets and the
++widgets of the core's device classes) in `include/XWCTk/gui`, and `cmake/XWCTkGui.cmake`, whose `xwctk_add_gui()`
++builds a package's GUIs. With `-DXWCTK_BUILD_PYTHON=ON`, it installs MagAOX's Python package (`magaox-python`)
++into the conda environment, and `cmake/XWCTkPython.cmake`, whose `xwctk_add_python_app()` installs a package's
++Python apps. `sync/env/install_xwctk_deps_ubuntu24.sh --gui --python` installs what these need; `sync/README.md`
++describes the options.
++
+ ## 5. Software Install
+ 
+ Install requires root privileges. It also refreshes the dynamic linker's cache (`ldconfig`), so that apps,
+diff --git a/cmake/XWCTkGui.cmake b/cmake/XWCTkGui.cmake
+new file mode 100644
+index 00000000..97214848
+--- /dev/null
++++ b/cmake/XWCTkGui.cmake
+@@ -0,0 +1,103 @@
++# XWCTkGui.cmake: build Qt GUIs on XWCToolkit's GUI harness.
++#
++# The harness is MagAOX's GUI library (gui/lib: Qt <-> INDI), its generic widgets (gui/widgets/xWidgets), the
++# widgets for the core's device classes (gui/widgets/: camera, psfAcq, roi, stage, pwr, dmCtrl, timing) and the
++# style sheets (gui/resources, gui/vendor). XWCToolkit builds and installs it only with -DXWCTK_BUILD_GUI=ON.
++# GUIs need Qt 5 and Qwt (Ubuntu: qtbase5-dev qtbase5-dev-tools libqwt-qt5-dev).
++#
++#   xwctk_add_gui(<target> MAIN <main .cpp>
++#                 [SOURCES <more .cpp>...]        e.g. the harness's widgets/timing/timingPanel.cpp
++#                 [HEADERS <your Q_OBJECT headers>...]
++#                 [FORMS <your .ui files>...]
++#                 [RESOURCES <your .qrc files>...]
++#                 [TEST] [NO_INSTALL])
++#
++# As in MagAOX, a GUI is mostly one translation unit: a widget header ends with #include "moc_<header>.cpp", and
++# its form is "ui_<form>.h". This function runs moc and uic on the harness's headers and forms and on yours, into
++# the build folder. The harness's style sheets are always compiled in. The GUI installs to <prefix>/bin, where
++# MagAOX installs GUIs. With TEST it becomes a test instead, run with Qt's offscreen platform.
++
++include_guard(GLOBAL)
++
++function(xwctk_add_gui target)
++    cmake_parse_arguments(G "TEST;NO_INSTALL" "MAIN" "SOURCES;HEADERS;FORMS;RESOURCES" ${ARGN})
++
++    if(NOT XWCTk_GUI_DIR OR NOT EXISTS "${XWCTk_GUI_DIR}/widgets/xWidgets/xWidget.hpp")
++        message(FATAL_ERROR "xwctk_add_gui(${target}): XWCToolkit was built without its GUI harness "
++                            "(build and install it with -DXWCTK_BUILD_GUI=ON)")
++    endif()
++    if(NOT G_MAIN)
++        message(FATAL_ERROR "xwctk_add_gui(${target}): MAIN is required")
++    endif()
++
++    find_package(Qt5 REQUIRED COMPONENTS Widgets)
++    # Qwt (Ubuntu's libqwt-qt5-dev); found directly, as its pkg-config file needs Qt modules the GUIs don't use
++    find_path(XWCTK_QWT_INCLUDE_DIR qwt.h PATH_SUFFIXES qwt qwt-qt5 REQUIRED)
++    find_library(XWCTK_QWT_LIBRARY NAMES qwt-qt5 qwt REQUIRED)
++    if(TARGET XWCTk::XWCTk)
++        set(xwctk_lib XWCTk::XWCTk)
++    else()
++        set(xwctk_lib XWCTk)
++    endif()
++
++    set(gen "${CMAKE_CURRENT_BINARY_DIR}/${target}_qt")
++    file(MAKE_DIRECTORY "${gen}")
++    file(GLOB_RECURSE harness_headers CONFIGURE_DEPENDS "${XWCTk_GUI_DIR}/*.hpp")
++    file(GLOB_RECURSE harness_forms CONFIGURE_DEPENDS "${XWCTk_GUI_DIR}/*.ui")
++
++    set(included "")  # generated files the headers include
++    set(compiled "")  # moc output of headers that do not include it
++    foreach(h IN LISTS harness_headers G_HEADERS)
++        get_filename_component(h "${h}" ABSOLUTE)
++        file(STRINGS "${h}" qobject REGEX "Q_OBJECT")
++        if(NOT qobject)
++            continue()
++        endif()
++        get_filename_component(n "${h}" NAME_WE)
++        set(out "${gen}/moc_${n}.cpp")
++        add_custom_command(OUTPUT "${out}" COMMAND Qt5::moc -o "${out}" "${h}" DEPENDS "${h}" VERBATIM)
++        file(STRINGS "${h}" includes_moc REGEX "#include \"moc_${n}.cpp\"")
++        if(includes_moc)
++            list(APPEND included "${out}")
++        else()
++            list(APPEND compiled "${out}")
++        endif()
++    endforeach()
++    foreach(f IN LISTS harness_forms G_FORMS)
++        get_filename_component(f "${f}" ABSOLUTE)
++        get_filename_component(n "${f}" NAME_WE)
++        set(out "${gen}/ui_${n}.h")
++        add_custom_command(OUTPUT "${out}" COMMAND Qt5::uic -o "${out}" "${f}" DEPENDS "${f}" VERBATIM)
++        list(APPEND included "${out}")
++    endforeach()
++    set_source_files_properties(${included} PROPERTIES HEADER_FILE_ONLY TRUE)
++
++    set(qrc
++        "${XWCTk_GUI_DIR}/resources/magaox.qrc"
++        "${XWCTk_GUI_DIR}/resources/MagAOXStyleSheets/MagAOXStyle.qrc"
++        ${G_RESOURCES})
++
++    # Each widget folder is on the include path, as MagAOX's GUIs add the ones they use (#include "pwr.hpp")
++    file(GLOB entries LIST_DIRECTORIES true "${XWCTk_GUI_DIR}/widgets/*")
++    set(widget_dirs "")
++    foreach(d IN LISTS entries)
++        if(IS_DIRECTORY "${d}")
++            list(APPEND widget_dirs "${d}")
++        endif()
++    endforeach()
++
++    add_executable(${target} ${G_MAIN} ${G_SOURCES} ${compiled} ${included} ${qrc})
++    target_include_directories(${target} PRIVATE
++        "${gen}" "${CMAKE_CURRENT_SOURCE_DIR}"
++        "${XWCTk_GUI_DIR}/lib" "${XWCTk_GUI_DIR}/widgets" ${widget_dirs}
++        "${XWCTK_QWT_INCLUDE_DIR}")
++    target_link_libraries(${target} PRIVATE Qt5::Widgets "${XWCTK_QWT_LIBRARY}" ${xwctk_lib})
++    set_target_properties(${target} PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC ON) # AUTORCC: style sheets
++
++    if(G_TEST)
++        add_test(NAME ${target} COMMAND ${target})
++        set_tests_properties(${target} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
++    elseif(NOT G_NO_INSTALL)
++        install(TARGETS ${target} RUNTIME DESTINATION bin COMPONENT gui)
++    endif()
++endfunction()
+diff --git a/cmake/XWCTkPython.cmake b/cmake/XWCTkPython.cmake
+new file mode 100644
+index 00000000..e3c7e591
+--- /dev/null
++++ b/cmake/XWCTkPython.cmake
+@@ -0,0 +1,65 @@
++# XWCTkPython.cmake: the Python harness, and Python apps of app packages.
++#
++# The harness is MagAOX's Python package (magaox-python/: the base class of Python apps, camera and shared-memory
++# helpers, the telemetry database, quicklook, spoken alerts) and scripts/write_magaox_pidfile. XWCToolkit installs
++# it only with -DXWCTK_BUILD_PYTHON=ON, into the conda environment whose Python is XWCTK_PYTHON (default
++# /opt/conda/envs/xwctk/bin/python; sync/env/install_xwctk_deps_ubuntu24.sh --python creates it, with the
++# dependencies that are not on PyPI). The test checks the modules Python apps use. The tools db, quicklook and tts
++# need more packages, as in MagAO-X: lark (db); zarr, numcodecs, fsspec, fixr (quicklook); librosa, piper-tts (tts).
++#
++# App packages install a Python app (a folder with a pyproject.toml, laid out like MagAOX's apps/pythonIndiExample)
++# with
++#
++#   xwctk_add_python_app(<command name> [DIR <app folder>])     DIR defaults to the current source folder
++#
++# which, at install time, pip-installs the app into the environment and links <XWCTk bin>/<command name> to the
++# command pip made, so xctrl starts it like any other app. As MagAOX's Python apps do, the base class registers the
++# app with 'sudo write_magaox_pidfile': the user that runs apps needs a sudoers rule for it (see sync/README.md).
++
++include_guard(GLOBAL)
++
++function(_xwctk_python_check who)
++    if(NOT XWCTK_PYTHON OR NOT EXISTS "${XWCTK_PYTHON}")
++        message(FATAL_ERROR "${who}: the conda environment's Python XWCTK_PYTHON='${XWCTK_PYTHON}' does not exist. "
++                            "Create it (sync/env/install_xwctk_deps_ubuntu24.sh --python) or set -DXWCTK_PYTHON=...")
++    endif()
++endfunction()
++
++# pip install <folder> into the environment, at install time
++function(_xwctk_pip_install folder component)
++    install(CODE "
++        message(STATUS \"pip install ${folder} into ${XWCTK_PYTHON}\")
++        execute_process(COMMAND \"${XWCTK_PYTHON}\" -m pip install --no-input --quiet --root-user-action=ignore \"${folder}\" RESULT_VARIABLE rv)
++        if(NOT rv EQUAL 0)
++            message(FATAL_ERROR \"pip install ${folder} failed\")
++        endif()" COMPONENT ${component})
++endfunction()
++
++# XWCToolkit's own build, with XWCTK_BUILD_PYTHON=ON
++function(xwctk_python_harness)
++    _xwctk_python_check("XWCTK_BUILD_PYTHON")
++    set(pkg "${PROJECT_SOURCE_DIR}/magaox-python")
++    if(BUILD_TESTING)
++        # The package imports, from the source folder, with its dependencies from the environment
++        add_test(NAME python_harness_imports
++                 COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${pkg}" PYTHONDONTWRITEBYTECODE=1 "${XWCTK_PYTHON}" -c
++                         "import magaox, magaox.indi.device, magaox.camera, magaox.shmim, magaox.state_manager, magaox.commands, magaox.constants, magaox.utils")
++    endif()
++    _xwctk_pip_install("${pkg}" python)
++    install(PROGRAMS "${PROJECT_SOURCE_DIR}/scripts/write_magaox_pidfile" DESTINATION "${XWCTK_BIN_PATH}" COMPONENT python)
++endfunction()
++
++# App packages
++function(xwctk_add_python_app name)
++    cmake_parse_arguments(A "" "DIR" "" ${ARGN})
++    if(NOT A_DIR)
++        set(A_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
++    endif()
++    get_filename_component(A_DIR "${A_DIR}" ABSOLUTE)
++    _xwctk_python_check("xwctk_add_python_app(${name})")
++    execute_process(COMMAND "${XWCTK_PYTHON}" -c "import sysconfig; print(sysconfig.get_path('scripts'))"
++                    OUTPUT_VARIABLE scripts OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
++    _xwctk_pip_install("${A_DIR}" python)
++    install(CODE "file(CREATE_LINK \"${scripts}/${name}\" \"\$ENV{DESTDIR}${XWCTk_BIN_DIR}/${name}\" SYMBOLIC)
++                  message(STATUS \"Linked ${XWCTk_BIN_DIR}/${name} -> ${scripts}/${name}\")" COMPONENT python)
++endfunction()
+diff --git a/gui/CMakeLists.txt b/gui/CMakeLists.txt
+new file mode 100644
+index 00000000..b729ec84
+--- /dev/null
++++ b/gui/CMakeLists.txt
+@@ -0,0 +1,23 @@
++# The GUI harness (MagAOX's gui/lib, gui/widgets, gui/resources, gui/vendor): built only with -DXWCTK_BUILD_GUI=ON.
++# Installs the harness for app packages' GUIs (cmake/XWCTkGui.cmake: xwctk_add_gui) and runs its widget tests.
++
++set(XWCTk_GUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}" PARENT_SCOPE)
++set(XWCTk_GUI_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
++include(XWCTkGui)
++
++if(BUILD_TESTING)
++    # MagAOX's tests of the harness (their qmake files are not taken), each its own program with its own main
++    xwctk_add_gui(test_gui_multiIndiPublisher TEST MAIN lib/tests/multiIndiPublisher_test.cpp)
++    xwctk_add_gui(test_gui_camera TEST MAIN widgets/camera/tests/camera_test.cpp)
++    xwctk_add_gui(test_gui_psfAcq TEST MAIN widgets/psfAcq/tests/psfAcq_test.cpp)
++    xwctk_add_gui(test_gui_pwr TEST MAIN widgets/pwr/tests/pwr_test.cpp)
++    xwctk_add_gui(test_gui_roi TEST MAIN widgets/roi/tests/roi_test.cpp)
++    xwctk_add_gui(test_gui_timingPanel TEST MAIN widgets/timing/tests/timingPanel_test.cpp
++                  SOURCES widgets/timing/timingPanel.cpp)
++endif()
++
++# Headers, forms, sources (widgets/timing/timingPanel.cpp) and style sheets, in MagAOX's layout: the harness's
++# relative includes reach XWCToolkit's installed headers (include/XWCTk/XWCTk, include/XWCTk/lib, include/XWCTk/tests)
++install(DIRECTORY ./ DESTINATION include/XWCTk/gui COMPONENT gui
++        PATTERN "tests" EXCLUDE
++        PATTERN "CMakeLists.txt" EXCLUDE)

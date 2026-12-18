@@ -1,0 +1,37 @@
+# sync/xwctk-owned.txt: the files XWCToolkit owns. A sync keeps these exactly as they are on XWCToolkit's side.
+# Every other file comes from MagAOX's mirror, unchanged except for the patches in sync/patches/.
+# Anything in XWCToolkit that is neither owned nor in the mirror is removed by the sync.
+# Patterns as in sync/exclude.txt: * matches any characters, including /.
+# A pattern must never match a file that also exists in the mirror; the sync stops if one does.
+
+# Repository files
+.clang-format
+.codacy.yaml
+.editorconfig
+.gitignore
+.github/*
+.vscode/*
+LICENSE
+README.md
+
+# The sync pipeline itself
+sync/*
+
+# CMake build (MagAOX builds with Make)
+CMakeLists.txt
+*/CMakeLists.txt
+Config.cmake.in
+config.h.in
+cmake/*
+
+# Logger plugin system
+XWCTk/logger/plugin.hpp
+XWCTk/logger/logPluginLoader.hpp
+XWCTk/logger/logPluginLoader.cpp
+XWCTk/logger/logPluginHooks.hpp
+XWCTk/logger/tests/logPluginLoader_test.cpp
+
+# XWCToolkit's own tests: libtelnet, and the replacements for MagAOX tests that also test
+# left-out log types (see sync/replaced-tests.txt)
+lib/libtelnet/tests/libtelnet_test.cpp
+*/tests/xwctk_*
