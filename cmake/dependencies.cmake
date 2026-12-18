@@ -29,6 +29,11 @@ function(find_dependencies)
     else()
         message(FATAL_ERROR "  libmxlib.so not found at location ${MXLIB_PATH}. Please install it here.")
     endif()
+    # mxlib since b4d3abdf (2026-08) includes <mxlib_uncomp_version.h>, installed in <prefix>/include/mx,
+    # so that directory must be on the include path (mxlib.pc says the same).
+    find_path(MXLIB_INCLUDE_DIR NAMES "mxlib_uncomp_version.h" PATHS "${MXLIB_PATH}/../include" PATH_SUFFIXES mx REQUIRED)
+    message(STATUS "  Found mxlib headers at location ${MXLIB_INCLUDE_DIR}")
+    include_directories(${MXLIB_INCLUDE_DIR})
 
 
     # xrif
@@ -180,6 +185,7 @@ function(find_dependencies)
     set(IMAGESTREAMIO_FOUND ${IMAGESTREAMIO_FOUND} PARENT_SCOPE)
     set(LIBUDEV_FOUND ${LIBUDEV_FOUND} PARENT_SCOPE)
     set(MXLIB ${MXLIB} PARENT_SCOPE)
+    set(MXLIB_INCLUDE_DIR ${MXLIB_INCLUDE_DIR} PARENT_SCOPE)
     set(XRIFLIB ${XRIFLIB} PARENT_SCOPE)
     set(XRIF_HEADERS ${XRIF_HEADERS} PARENT_SCOPE)
     set(CFITSIO_LIB ${CFITSIO_LIB} PARENT_SCOPE)

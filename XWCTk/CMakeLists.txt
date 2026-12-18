@@ -190,6 +190,9 @@ target_link_libraries(XWCTk
         ${CFITSIO_LIB}
 )
 
+# mxlib's headers include <mxlib_uncomp_version.h> from <prefix>/include/mx: pass that directory on to apps too.
+target_include_directories(XWCTk PUBLIC ${MXLIB_INCLUDE_DIR})
+
 # ============================================================================
 # Compile Definitions
 # ============================================================================
